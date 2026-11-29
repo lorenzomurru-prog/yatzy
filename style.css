@@ -1065,3 +1065,31 @@ body.shake-sm .game-grid { animation: shakeSm .35s ease; }
 .chip.asleep { opacity: .8; position: relative; }
 .chip.asleep::after { content: "💤"; position: absolute; top: -8px; right: 6px; font-size: 18px; animation: zzz 1.8s ease-in-out infinite; }
 @keyframes zzz { 50% { transform: translate(3px, -4px) rotate(8deg); } }
+
+/* ── Torneo ── */
+.paste-row { display: flex; gap: 8px; align-items: flex-start; }
+.paste-row .input { flex: 1; min-width: 0; }
+.paste-row .btn { min-height: 50px; padding: 0 16px; }
+.tour-list { padding-left: 0; }
+.tour-list::before { display: none; }
+.tour-item .medal { font-size: 24px; }
+.tour-flash { background: rgba(240, 166, 64, .16); border: 1px solid var(--amber); color: var(--amber-l); border-radius: 12px; padding: 10px 12px; margin: 10px 0 0; font-size: 15px; }
+.tour-view .btn { margin-top: 10px; }
+.tour-ps { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.tour-ps li { display: flex; justify-content: space-between; align-items: center; background: rgba(0, 0, 0, .2); border-radius: 10px; padding: 8px 12px; font-size: 16px; }
+.tour-ps small { color: var(--muted); }
+.tour-turn { background: rgba(240, 166, 64, .1); border: 1px solid var(--line); border-radius: 16px; padding: 4px 14px 14px; margin: 14px 0; }
+.tour-champ { text-align: center; font-size: 20px; padding: 14px; margin: 12px 0; border-radius: 16px; background: linear-gradient(180deg, rgba(255, 210, 138, .25), rgba(240, 166, 64, .1)); border: 1px solid var(--amber); color: var(--amber-l); }
+.bracket { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 10px; margin: 8px -6px 0; scroll-snap-type: x proximity; }
+.b-round { flex: 1 0 136px; display: flex; flex-direction: column; justify-content: space-around; gap: 10px; scroll-snap-align: start; }
+.b-round .label { margin: 4px 0 0; }
+.b-match { background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.b-p { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; font-size: 14px; }
+.b-p + .b-p { border-top: 1px solid var(--line); }
+.b-p span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-p.win { color: var(--amber-l); font-weight: 700; }
+.b-p.me span::after { content: ' (tu)'; color: var(--muted); font-weight: 400; font-size: 12px; }
+.b-p.wait, .b-p.bye { color: var(--muted); font-style: italic; }
+.b-note, .b-fo { font-size: 12px; color: var(--muted); padding: 4px 10px 6px; border-top: 1px dashed var(--line); }
+.b-fo .link { font-size: 12px; padding: 0; min-height: 0; }
+.link.danger { display: block; margin: 18px auto 0; color: var(--muted); font-size: 13px; }

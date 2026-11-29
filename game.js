@@ -805,7 +805,7 @@ function newGame(setup) {
     adv = { stage: setup.stage, charm: setup.charm || null, charmUsed: false, armed: null, double: false };
   }
   G = { players, cur: 0, round: 1, rounds: catsOf(players[0]).length, rainbow: !!setup.rainbow, battle: !!setup.battle, drink: !!setup.drink, colors: ['', '', '', '', ''], level, maxRolls, adv, dice: [0, 0, 0, 0, 0], held: [false, false, false, false, false], rollsLeft: maxRolls, rollsTotal: maxRolls, hasRolled: false, sel: null,
-    online: setup.mode === 'online' ? { me: setup.me } : null };
+    online: setup.mode === 'online' ? { me: setup.me } : null, tour: setup.tour || null };
   show('game');
   buildSheet();
   if (!window._barcollato && !reducedMotion) {
@@ -819,7 +819,7 @@ function newGame(setup) {
 
 function save() {
   if (!G || G.online) return;
-  localStorage.setItem(SAVE_KEY, JSON.stringify({ G, lastSetup }));
+  localStorage.setItem(G.tour ? TSAVE_KEY : SAVE_KEY, JSON.stringify({ G, lastSetup }));
 }
 function clearSave() { localStorage.removeItem(SAVE_KEY); }
 
@@ -994,6 +994,7 @@ async function doRoll(preset) {
   await rollDice([0, 1, 2, 3, 4].filter(i => !G.held[i]), preset);
   G.rollsLeft--;
   G.hasRolled = true;
+  if (G.tour) save();      // torneo: salva anche a metà turno, così non si può ripetere un lancio
   render();
   react();
   if (G.rollsLeft === 0 && G.bet) setTimeout(resolveBet, reducedMotion ? 0 : 900);
@@ -1077,7 +1078,8 @@ async function humanRoll() {
     const heldIdx = G.held.map((h, i) => (h ? i : -1)).filter(i => i >= 0);
     if (heldIdx.length) { G.held[pick(heldIdx)] = false; note = 'Ops! Mano malferma: un dado tenuto ti è scivolato.'; }
   }
-  const preset = { dice: G.dice.map((v, i) => (G.held[i] ? v : rnd6())), colors: G.colors.map((c, i) => (G.held[i] || !G.rainbow ? c : rndGem())) };
+  const roll = G.rollsTotal - G.rollsLeft, tt = G.tour;   // torneo: stessi dadi per i due sfidanti
+  const preset = { dice: G.dice.map((v, i) => (G.held[i] ? v : tt ? tourDie(tt, G.round, roll, i) : rnd6())), colors: G.colors.map((c, i) => (G.held[i] || !G.rainbow ? c : tt ? tourGem(tt, G.round, roll, i) : rndGem())) };
   // Bevuta, bossolo ubriaco: se non lanci quando è al centro, un dado cade dal tavolo e conta 1
   if (CupWobble.on && !cupCentered()) {
     const free = G.held.map((h, i) => (h ? -1 : i)).filter(i => i >= 0);
@@ -1348,7 +1350,7 @@ async function cpuTurn() {
 }
 
 function endGame() {
-  clearSave();
+  if (G.tour) tourEnd(totalOf(G.players[0])); else clearSave();
   if (G.online) G.online.over = true;
   const ps = G.players;
   const totals = ps.map(shownTotal);
@@ -1398,6 +1400,18 @@ function endGame() {
     note = bits.join(' ');
     if (ok && G.adv.stage < STAGES.length - 1) $('#btnNext').hidden = false;
   }
+  if (G.tour) {
+    const T = getTour(G.tour.id), x = T && bracket(T).flat().find(m => m.key === G.tour.key), me = T ? meIn(T) : -1;
+    if (x) {
+      const opp = T.ps[x.a === me ? x.b : x.a], mine = x.a === me ? x.sa : x.sb, theirs = x.a === me ? x.sb : x.sa;
+      note = theirs == null ? `Ora manda il risultato nel gruppo: quando ${opp.n} avrà giocato, vedrete chi passa il turno.`
+        : x.w === me ? `${opp.n} aveva fatto ${theirs}: passi al turno dopo! Manda il risultato nel gruppo.` : `${opp.n} aveva fatto ${theirs}${theirs === mine ? ' (pareggio, deciso a sorte)' : ''}: questa volta passa ${opp.n}. Manda il risultato nel gruppo.`;
+    }
+    $('#btnNext').textContent = 'Manda il risultato nel gruppo';
+    $('#btnNext').hidden = false;
+    $('#btnAgain').hidden = true;
+    $('#btnEndMenu').textContent = 'Tabellone';
+  } else $('#btnNext').textContent = 'Tappa successiva';
   $('#btnAgain').classList.toggle('primary', $('#btnNext').hidden);
 
   $('#endTitle').textContent = title;
@@ -1405,7 +1419,7 @@ function endGame() {
     `<div class="end-row ${totals[i] === top ? 'win' : ''}"><span>${p.ava ? `<i class="chip-ava">${avatarHTML(p.ava)}</i>` : ''}${esc(p.name)}</span><b>${totals[i]}${G.battle ? ' <small>PV</small>' : G.drink ? ' <small>🍷 rimasti</small>' : ''}</b></div>`).join('');
   $('#endNote').textContent = note;
   Sound.fanfare();
-  const won = G.adv ? title === 'Missione compiuta!' : isMe(ps[totals.indexOf(top)]);
+  const won = G.adv ? title === 'Missione compiuta!' : G.tour ? true : isMe(ps[totals.indexOf(top)]);
   // battere il Mammuthones: prima il suo ballo, poi la schermata finale
   const bossDown = won && G.adv && stageOf().id === 'mammuthones' && clips.mammuthones;
   if (bossDown) cameo('Hai battuto il Mammuthones! Ora balla per te: a chent\'annos!', 'wow', true, 'mammuthones');
@@ -2621,6 +2635,261 @@ function refreshMenuProfile() {
     : '<span>Scegli il tuo personaggio</span>';
 }
 
+/* ───────────── Torneo (senza server: tutto passa tramite link) ─────────────
+   Link: #ti= invito · #tj= iscrizione (va a chi organizza) · #ts= tabellone con i risultati.
+   I due sfidanti di ogni sfida hanno gli stessi dadi (a parità di dadi tenuti). */
+
+const TOUR_KEY = 'cd.tours', TSAVE_KEY = 'cd.tsave';
+const myDev = () => {
+  let d = localStorage.getItem('cd.dev');
+  if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('cd.dev', d); }
+  return d;
+};
+const loadTours = () => { try { return JSON.parse(localStorage.getItem(TOUR_KEY)) || {}; } catch { return {}; } };
+const saveTours = t => localStorage.setItem(TOUR_KEY, JSON.stringify(t));
+const getTour = id => loadTours()[id] || null;
+function putTour(T) { const all = loadTours(); all[T.id] = T; saveTours(all); }
+
+const b64e = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64d = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+const tourUrl = (k, o) => `${location.origin}${location.pathname}#${k}=${b64e(o)}`;
+
+// numeri casuali ripetibili: stessa chiave → stesso numero su ogni telefono
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h += h << 13; h ^= h >>> 7; h += h << 3; h ^= h >>> 17; h += h << 5;
+  return (h >>> 0) / 4294967296;
+}
+const tourDie = (t, round, roll, i) => 1 + Math.floor(hashStr(`${t.seed}|${t.key}|${round}|${roll}|${i}|d`) * 6);
+const tourGem = (t, round, roll, i) => GEM_KEYS[Math.floor(hashStr(`${t.seed}|${t.key}|${round}|${roll}|${i}|c`) * 3)];
+
+const TOUR_RULES = { classic: 'Classiche', rainbow: 'Arcobaleno' };
+const fmtDay = iso => new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+const signupOpen = T => !T.until || new Date().toISOString().slice(0, 10) <= T.until;
+const isHost = T => T.h === myDev();
+const meIn = T => T.ps.findIndex(p => p.d === myDev());
+
+// Tabellone: ordine sorteggiato col seme, i "liberi" vanno contro i primi
+function bracket(T) {
+  const n = T.ps.length;
+  const order = T.ps.map((_, i) => i).sort((a, b) => hashStr(`${T.s}|o|${a}`) - hashStr(`${T.s}|o|${b}`));
+  let size = 2; while (size < n) size *= 2;
+  const rounds = [];
+  let prev = Array.from({ length: size / 2 }, (_, m) => [order[m] ?? null, order[size - 1 - m] ?? null]);
+  for (let r = 0; ; r++) {
+    const ms = prev.map(([a, b], m) => {
+      const key = `${r}.${m}`, res = T.res[key] || {};
+      const sa = a == null ? null : res[T.ps[a].d], sb = b == null ? null : res[T.ps[b].d];
+      let w;                                        // undefined = in corso
+      if (a === undefined || b === undefined) w = undefined;
+      else if (a === null || b === null) w = a ?? b; // passa da solo (o nessuno)
+      else if (T.fo?.[key] != null) w = T.fo[key];
+      else if (sa != null && sb != null) w = sa > sb ? a : sb > sa ? b : (hashStr(`${T.s}|${key}|tie`) < 0.5 ? a : b);
+      return { key, r, m, a, b, sa, sb, w, bye: a === null || b === null, tie: sa != null && sa === sb };
+    });
+    rounds.push(ms);
+    if (ms.length === 1) break;
+    prev = Array.from({ length: ms.length / 2 }, (_, m) => [ms[2 * m].w, ms[2 * m + 1].w]);
+  }
+  return rounds;
+}
+const champion = T => { const r = bracket(T); return r[r.length - 1][0].w; };
+function myMatch(T) {
+  const me = meIn(T);
+  if (me < 0 || !T.s) return null;
+  for (const ms of bracket(T)) for (const x of ms) if (!x.bye && (x.a === me || x.b === me) && x.w === undefined) return x;
+  return null;
+}
+const roundName = (r, tot) => (r === tot - 1 ? 'Finale' : r === tot - 2 ? 'Semifinali' : r === tot - 3 ? 'Quarti' : `Turno ${r + 1}`);
+
+async function shareText(text, url, okMsg) {
+  try { if (navigator.share) { await navigator.share({ title: 'Yatzy', text: `${text}\n${url}` }); return; } } catch { return; }
+  window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, '_blank');
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); tourMsg(okMsg || 'Link copiato.'); } catch {}
+}
+async function copyText(url) {
+  try { await navigator.clipboard.writeText(url); tourMsg('Link copiato: incollalo dove vuoi.'); } catch { tourMsg(url); }
+}
+function tourMsg(t) { document.querySelectorAll('.tour-msg').forEach(el => { el.textContent = t; el.hidden = !t; }); }
+
+const stateOf = T => ({ id: T.id, n: T.n, r: T.r, h: T.h, hn: T.hn, until: T.until, ps: T.ps, s: T.s, res: T.res, fo: T.fo || {} });
+const shareState = T => shareText(champion(T) != null ? `🏆 Torneo "${T.n}": abbiamo un vincitore! Ecco il tabellone.` : `🎲 Torneo "${T.n}": ecco il tabellone aggiornato. Aprilo per vedere i risultati.`, tourUrl('ts', stateOf(T)));
+
+// Unisce un link ricevuto con quello che c'è sul telefono
+function mergeTour(o) {
+  const T = getTour(o.id) || { id: o.id, n: o.n, r: o.r, h: o.h, hn: o.hn, until: o.until, ps: [], s: null, res: {}, fo: {} };
+  if (o.ps && (o.s || !isHost(T))) T.ps = o.ps;
+  if (o.s && !T.s) T.s = o.s;
+  for (const [k, v] of Object.entries(o.res || {})) T.res[k] = { ...v, ...(T.res[k] || {}) };
+  T.fo = { ...(o.fo || {}), ...(T.fo || {}) };
+  putTour(T);
+  return T;
+}
+
+function handleTourLink(raw) {
+  const m = String(raw).match(/#(t[ijs])=([A-Za-z0-9_-]+)/);
+  if (!m) return false;
+  let o; try { o = b64d(m[2]); } catch { return false; }
+  if (m[1] === 'ti') { const T = mergeTour(o); openTour(T.id); }
+  else if (m[1] === 'ts') { const T = mergeTour(o); openTour(T.id); tourMsg('Tabellone aggiornato.'); }
+  else if (m[1] === 'tj') {
+    const T = getTour(o.id);
+    if (!T || !isHost(T)) { show('tour'); renderTourList(); tourMsg('Questo è un link di iscrizione: va aperto sul telefono di chi organizza il torneo.'); return true; }
+    if (T.s) { openTour(T.id); tourMsg(`Il torneo è già partito: ${o.n} non può più iscriversi.`); return true; }
+    if (!T.ps.some(p => p.d === o.d)) T.ps.push({ n: String(o.n || 'Giocatore').slice(0, 14), d: o.d });
+    putTour(T); openTour(T.id); tourMsg(`Iscrizione ricevuta: ${o.n} è nel torneo!`);
+  }
+  return true;
+}
+
+function renderTourList() {
+  const all = Object.values(loadTours()).reverse();
+  $('#tourList').innerHTML = all.length ? all.map(T => {
+    const mm = myMatch(T), ch = T.s ? champion(T) : undefined;
+    const st = !T.s ? (isHost(T) ? `Iscrizioni aperte · ${T.ps.length} iscritti` : 'In attesa che parta')
+      : ch != null ? `🏆 Ha vinto ${T.ps[ch].n}` : mm ? (mm.a === meIn(T) ? mm.sa : mm.sb) == null ? '🎲 Tocca a te giocare!' : 'Aspetti il tuo avversario' : 'In corso';
+    return `<button class="stage tour-item" data-id="${T.id}"><span class="medal">🏆</span><span class="info"><small>${TOUR_RULES[T.r]}</small><b>${esc(T.n)}</b><em>${st}</em></span></button>`;
+  }).join('') : '<p class="muted">Nessun torneo per ora. Creane uno o apri il link che ti hanno mandato.</p>';
+}
+
+let curTour = null;
+function openTour(id) { curTour = id; show('tourView'); renderTour(); }
+
+function renderTour() {
+  const T = getTour(curTour); if (!T) return show('tour');
+  const me = meIn(T), host = isHost(T);
+  let h = `<p class="label">Torneo · regole ${TOUR_RULES[T.r]}</p><h2>${esc(T.n)}</h2>`;
+  h += `<p class="muted small">Organizza ${esc(T.hn)}${T.until && !T.s ? ` · iscrizioni entro ${fmtDay(T.until)}` : ''}</p>`;
+  if (!T.s) {
+    if (host) {
+      h += `<p>Manda l'invito nel gruppo. Chi si iscrive ti rimanda un link: aprilo (o incollalo qui sotto) e lo trovi nella lista.</p>
+        <button class="btn primary wide" data-t="invite">Invita gli amici</button>
+        <button class="btn ghost wide" data-t="copyInvite">Copia il link d'invito</button>
+        <p class="label">Iscritti (${T.ps.length})</p>
+        <ul class="tour-ps">${T.ps.map((p, i) => `<li>${esc(p.n)}${p.d === T.h ? ' <small>(tu)</small>' : `<button class="link" data-t="kick" data-i="${i}">togli</button>`}</li>`).join('')}</ul>
+        <div class="paste-row"><input class="input" id="tourPaste2" placeholder="Incolla qui un link di iscrizione" autocomplete="off"><button class="btn" data-t="paste2">Aggiungi</button></div>
+        <button class="btn primary wide" data-t="start" ${T.ps.length < 2 ? 'disabled' : ''}>Avvia il torneo</button>
+        <p class="muted small">${signupOpen(T) ? 'Puoi avviarlo quando vuoi, anche prima della scadenza.' : 'Le iscrizioni sono scadute: avvia il torneo.'} Servono almeno 2 giocatori.</p>`;
+    } else if (T.joined) {
+      h += `<p>Hai chiesto di iscriverti come <b>${esc(T.joined)}</b>. Se non l'hai ancora fatto, manda il link a ${esc(T.hn)}.</p>
+        <button class="btn primary wide" data-t="join">Manda l'iscrizione a ${esc(T.hn)}</button>
+        <p class="muted small">Quando il torneo parte, ${esc(T.hn)} manderà nel gruppo il link del tabellone: aprilo e potrai giocare.</p>`;
+    } else if (signupOpen(T)) {
+      h += `<p>${esc(T.hn)} ti invita al torneo. Sfide secche a due a due: ognuno gioca quando ha tempo, chi fa più punti passa al turno dopo.</p>
+        <p class="label">Il tuo nome</p><input class="input" id="tourName" maxlength="14" value="${esc(profileName())}" autocomplete="off">
+        <button class="btn primary wide" data-t="joinNew">Iscriviti</button>`;
+    } else h += `<p>Le iscrizioni sono chiuse.</p>`;
+  } else {
+    const rounds = bracket(T), ch = champion(T), mm = myMatch(T);
+    if (ch != null) h += `<div class="tour-champ">🏆 <b>${esc(T.ps[ch].n)}</b> ha vinto il torneo!</div>`;
+    if (mm) {
+      const mine = mm.a === me ? mm.sa : mm.sb, opp = T.ps[mm.a === me ? mm.b : mm.a];
+      const saved = (() => { try { const s = JSON.parse(localStorage.getItem(TSAVE_KEY)); return s?.G?.tour?.id === T.id && s.G.tour.key === mm.key; } catch { return false; } })();
+      h += mine == null
+        ? `<div class="tour-turn"><p>${roundName(mm.r, rounds.length)}: tocca a te contro <b>${esc(opp.n)}</b>.</p><button class="btn primary wide" data-t="play">${saved ? 'Continua la tua sfida' : 'Gioca la tua sfida'}</button><p class="muted small">Avete gli stessi dadi: vince chi sceglie meglio. Puoi giocarla una volta sola.</p></div>`
+        : `<div class="tour-turn"><p>Hai fatto <b>${mine}</b> punti. Aspettiamo che giochi <b>${esc(opp.n)}</b>.</p><button class="btn primary wide" data-t="share">Manda il tuo risultato nel gruppo</button></div>`;
+    } else if (me >= 0 && ch == null) h += `<p class="muted">Sei stato eliminato, ma puoi seguire il torneo.</p>`;
+    h += `<div class="bracket">${rounds.map((ms, r) => `<div class="b-round"><p class="label">${roundName(r, rounds.length)}</p>${ms.map(x => {
+      if (x.bye && x.w == null && x.a !== undefined && x.b !== undefined) return '';
+      const nm = (i, s) => {
+        if (i === undefined) return `<div class="b-p wait"><span>…</span></div>`;
+        if (i === null) return `<div class="b-p bye"><span>passa il turno</span></div>`;
+        const hide = s != null && i !== me && x.w === undefined && (x.a === me || x.b === me) && (x.a === me ? x.sa : x.sb) == null;
+        return `<div class="b-p ${x.w === i ? 'win' : ''} ${i === me ? 'me' : ''}"><span>${esc(T.ps[i].n)}</span><b>${s == null ? (x.bye ? '' : '–') : hide ? '✓' : s}</b></div>`;
+      };
+      const fo = host && x.w === undefined && !x.bye && x.a != null && x.b != null
+        ? `<div class="b-fo">Non gioca? Fai passare: <button class="link" data-t="fo" data-k="${x.key}" data-i="${x.a}">${esc(T.ps[x.a].n)}</button> · <button class="link" data-t="fo" data-k="${x.key}" data-i="${x.b}">${esc(T.ps[x.b].n)}</button></div>` : '';
+      const note = x.tie && x.w != null && T.fo?.[x.key] == null ? '<div class="b-note">Pareggio: deciso a sorte</div>' : T.fo?.[x.key] != null ? '<div class="b-note">Passato a tavolino</div>' : '';
+      return `<div class="b-match">${nm(x.a, x.sa)}${nm(x.b, x.sb)}${note}${fo}</div>`;
+    }).join('')}</div>`).join('')}</div>`;
+    h += `<button class="btn wide" data-t="share">Manda il tabellone nel gruppo</button>`;
+  }
+  h += `<button class="link danger" data-t="del">Elimina dal telefono</button>`;
+  $('#tourBody').innerHTML = h;
+}
+
+function tourAction(e) {
+  const b = e.target.closest('[data-t]'); if (!b) return;
+  const T = getTour(curTour); if (!T) return;
+  const t = b.dataset.t;
+  if (t === 'invite') shareText(`🎲 Ti invito al torneo di Yatzy "${T.n}" (regole ${TOUR_RULES[T.r]})!${T.until ? ` Iscrizioni entro ${fmtDay(T.until)}.` : ''} Apri il link per iscriverti:`, tourUrl('ti', { id: T.id, n: T.n, r: T.r, h: T.h, hn: T.hn, until: T.until }));
+  if (t === 'copyInvite') copyText(tourUrl('ti', { id: T.id, n: T.n, r: T.r, h: T.h, hn: T.hn, until: T.until }));
+  if (t === 'kick') { T.ps.splice(Number(b.dataset.i), 1); putTour(T); renderTour(); }
+  if (t === 'paste2') { const v = $('#tourPaste2').value; if (!handleTourLink(v)) tourMsg('Non riconosco questo link.'); }
+  if (t === 'joinNew') {
+    const n = $('#tourName').value.trim(); if (!n) return $('#tourName').focus();
+    localStorage.setItem('cd.name', n);
+    T.joined = n; putTour(T); renderTour();
+    shareText(`Ciao ${T.hn}, mi iscrivo al torneo "${T.n}" come ${n}. Apri questo link per aggiungermi:`, tourUrl('tj', { id: T.id, n, d: myDev() }));
+  }
+  if (t === 'join') shareText(`Ciao ${T.hn}, mi iscrivo al torneo "${T.n}" come ${T.joined}. Apri questo link per aggiungermi:`, tourUrl('tj', { id: T.id, n: T.joined, d: myDev() }));
+  if (t === 'start') {
+    if (!confirm(`Avviare il torneo con ${T.ps.length} giocatori? Dopo non si può più iscrivere nessuno.`)) return;
+    T.s = Math.random().toString(36).slice(2, 10); putTour(T); renderTour(); shareState(T);
+  }
+  if (t === 'share') shareState(T);
+  if (t === 'fo') {
+    const i = Number(b.dataset.i);
+    if (!confirm(`Far passare ${T.ps[i].n} a tavolino?`)) return;
+    T.fo = { ...(T.fo || {}), [b.dataset.k]: i }; putTour(T); renderTour(); shareState(T);
+  }
+  if (t === 'play') playTourMatch(T);
+  if (t === 'del') { if (confirm('Eliminare questo torneo dal telefono?')) { const all = loadTours(); delete all[T.id]; saveTours(all); show('tour'); renderTourList(); } }
+}
+
+function playTourMatch(T) {
+  const mm = myMatch(T); if (!mm) return;
+  try {
+    const s = JSON.parse(localStorage.getItem(TSAVE_KEY));
+    if (s?.G?.tour?.id === T.id && s.G.tour.key === mm.key) {
+      G = s.G; lastSetup = s.lastSetup;
+      const snap = { dice: G.dice, colors: G.colors, held: G.held, rollsLeft: G.rollsLeft, hasRolled: G.hasRolled };
+      show('game'); buildSheet(); startTurn();
+      if (snap.hasRolled) { Object.assign(G, snap); render(); }   // riprende il turno esattamente dov'era
+      return;
+    }
+  } catch {}
+  newGame({ mode: 'tour', rainbow: T.r === 'rainbow', name1: T.ps[meIn(T)].n, tour: { id: T.id, key: mm.key, seed: T.s } });
+}
+
+// Fine della sfida: salva il punteggio e prepara il link da mandare
+function tourEnd(total) {
+  const T = getTour(G.tour.id); if (!T) return;
+  T.res[G.tour.key] = { ...(T.res[G.tour.key] || {}), [myDev()]: total };
+  putTour(T);
+  localStorage.removeItem(TSAVE_KEY);
+  curTour = T.id;
+}
+
+function createTour() {
+  const n = $('#tourNewName').value.trim() || 'Torneo di Yatzy';
+  const hn = $('#tourHostName').value.trim() || profileName() || 'Organizzatore';
+  localStorage.setItem('cd.name', hn);
+  const T = { id: Math.random().toString(36).slice(2, 9), n: n.slice(0, 30), r: segValue('segTourRules'), h: myDev(), hn, until: $('#tourUntil').value || null, ps: [{ n: hn, d: myDev() }], s: null, res: {}, fo: {} };
+  putTour(T); openTour(T.id);
+}
+
+function initTour() {
+  $('#btnTour').addEventListener('click', () => { show('tour'); renderTourList(); tourMsg(''); });
+  $('#btnTourNew').addEventListener('click', () => {
+    $('#tourHostName').value = profileName();
+    const d = new Date(Date.now() + 2 * 864e5); $('#tourUntil').value = d.toISOString().slice(0, 10);
+    $('#tourUntil').min = new Date().toISOString().slice(0, 10);
+    show('tourNew');
+  });
+  initSeg('segTourRules');
+  $('#btnTourCreate').addEventListener('click', createTour);
+  $('#btnTourPaste').addEventListener('click', () => { if (!handleTourLink($('#tourPaste').value)) tourMsg('Non riconosco questo link: incolla tutto il messaggio o il link del torneo.'); });
+  $('#tourList').addEventListener('click', e => { const b = e.target.closest('.tour-item'); if (b) openTour(b.dataset.id); });
+  $('#tourBody').addEventListener('click', tourAction);
+  if (/^#t[ijs]=/.test(location.hash)) {
+    const h = location.hash;
+    history.replaceState(null, '', location.pathname + location.search);
+    setTimeout(() => handleTourLink(h), 0);
+  }
+}
+
 /* ───────────── Schermate e controlli ───────────── */
 
 function show(id) {
@@ -2633,6 +2902,8 @@ function show(id) {
   if (id === 'game') Music.play(G?.adv && stageOf()?.id === 'mammuthones' ? 'notte' : 'bgm');
   else if (id !== 'game') Music.play('bgm');
   if (id === 'map') renderMap();
+  if (id.startsWith('tour')) tourMsg('');
+  if (id === 'tour') renderTourList();
   if (id === 'menu' && NET.peer) netLeave();
 }
 
@@ -2741,7 +3012,7 @@ function init() {
   $('#btnGiro').addEventListener('click', offerGiro);
   $('#btnBetYes').addEventListener('click', () => answerBet(true));
   $('#btnBetNo').addEventListener('click', () => answerBet(false));
-  $('#btnNext').addEventListener('click', () => openBrief(G.adv.stage + 1));
+  $('#btnNext').addEventListener('click', () => (G?.tour ? shareState(getTour(G.tour.id)) : openBrief(G.adv.stage + 1)));
   $('#btnSound').addEventListener('click', toggleSound);
   $('#btnSound2').addEventListener('click', () => {
     toggleSound();
@@ -2770,7 +3041,7 @@ function init() {
   initSeg('segRules', v => {
     $('#rulesDesc').textContent = {
       rainbow: 'Ogni dado ha un colore: rubino, smeraldo o zaffiro. Due caselle in più: Monocolore (40) e Full di colori (20). 15 turni.',
-      drink: 'Dadi colorati e 5 bicchieri a testa. Ogni combinazione fa bere all\'avversario una bevanda sarda: Ichnusa, vino nieddu, mirto, Vermentino, Cannonau e, per lo Yatzy, filu \'e ferru. La parte alta fa smaltire con pane carasau, culurgiones, casu marzu e salsiccia. Una volta puoi offrire un giro a tutti. Chi finisce i bicchieri è cottu!',
+      drink: 'Dadi colorati e 7 bicchieri a testa. Ogni combinazione fa bere all\'avversario una bevanda sarda: Ichnusa, vino nieddu, mirto, Vermentino, Cannonau e, per lo Yatzy, filu \'e ferru. La parte alta fa smaltire con pane carasau, culurgiones, casu marzu e salsiccia. Una volta puoi offrire un giro a tutti. Chi finisce i bicchieri è cottu!',
       battle: 'Si parte da 150 punti vita. La parte alta cura te, la parte bassa attacca l\'avversario. Vince chi lo manda a zero. Si gioca in due (da solo diventa contro Tziu Gonario).',
     }[v] || '';
   });
@@ -2787,6 +3058,7 @@ function init() {
   });
 
   initOnline();
+  initTour();
   initOptions();
   $('#btnLearn').addEventListener('click', startTutorial);
   $('#btnLearn2').addEventListener('click', startTutorial);
@@ -2825,12 +3097,12 @@ function init() {
     if (td && td.dataset.p !== undefined && Number(td.dataset.p) !== G.cur) return;
     choose(tr.dataset.id);
   });
-  $('#btnQuit').addEventListener('click', () => { if (!busy) { if (G?.online) netLeave(); show(G?.adv ? 'map' : G?.online ? 'online' : 'menu'); } });
+  $('#btnQuit').addEventListener('click', () => { if (!busy) { if (G?.online) netLeave(); if (G?.tour) return openTour(G.tour.id); show(G?.adv ? 'map' : G?.online ? 'online' : 'menu'); } });
   $('#btnAgain').addEventListener('click', () => {
     if (G?.online) return netRematch();
     newGame(lastSetup);
   });
-  $('#btnEndMenu').addEventListener('click', () => { if (G?.online) netLeave(); show(G?.adv ? 'map' : 'menu'); });
+  $('#btnEndMenu').addEventListener('click', () => { if (G?.online) netLeave(); if (G?.tour) return openTour(G.tour.id); show(G?.adv ? 'map' : 'menu'); });
 
   // Tastiera (PC): spazio = lancia, 1-5 = tieni dado, invio = segna
   document.addEventListener('keydown', e => {

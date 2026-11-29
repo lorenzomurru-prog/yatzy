@@ -30,6 +30,7 @@
       <button class="btn primary" id="btnClassic">Partita classica</button>
       <button class="btn primary" id="btnAdventure">Avventura</button>
       <button class="btn primary" id="btnOnline">Sfida un amico online</button>
+      <button class="btn primary" id="btnTour">Torneo</button>
       <button class="btn ghost" id="btnLearn">Impara a giocare con Tziu Gonario</button>
       <button class="btn ghost" id="btnRules">Regole</button>
     </nav>
@@ -273,6 +274,49 @@
       <p class="muted small" id="charmDesc"></p>
     </div>
     <button class="btn primary wide" id="btnPlayStage">Gioca</button>
+  </div>
+</section>
+
+<!-- TORNEI -->
+<section id="tour" class="screen">
+  <div class="panel">
+    <button class="link" data-go="menu">‹ Menù</button>
+    <h2>Tornei</h2>
+    <p class="muted">Sfide secche a due a due, senza giocare in diretta: ognuno gioca la sua sfida quando ha tempo, chi fa più punti passa al turno dopo. I risultati si passano con un link nel gruppo WhatsApp.</p>
+    <button class="btn primary wide" id="btnTourNew">Crea un torneo</button>
+    <p class="label">Ti hanno mandato un link?</p>
+    <div class="paste-row"><input class="input" id="tourPaste" placeholder="Incolla qui il messaggio o il link" autocomplete="off"><button class="btn" id="btnTourPaste">Apri</button></div>
+    <p class="tour-msg muted small" hidden></p>
+    <p class="label">I tuoi tornei</p>
+    <div class="map-list tour-list" id="tourList"></div>
+  </div>
+</section>
+
+<section id="tourNew" class="screen">
+  <div class="panel">
+    <button class="link" data-go="tour">‹ Tornei</button>
+    <h2>Nuovo torneo</h2>
+    <p class="label">Nome del torneo</p>
+    <input class="input" id="tourNewName" maxlength="30" placeholder="Es. Torneo di Natale" autocomplete="off">
+    <p class="label">Il tuo nome</p>
+    <input class="input" id="tourHostName" maxlength="14" placeholder="Il tuo nome" autocomplete="off">
+    <p class="label">Regole</p>
+    <div class="seg" id="segTourRules">
+      <button data-v="classic" class="on">Classiche</button>
+      <button data-v="rainbow">Arcobaleno</button>
+    </div>
+    <p class="muted small">Battaglia e Bevuta si giocano solo dal vivo, contro un avversario al tavolo.</p>
+    <p class="label">Iscrizioni aperte fino a</p>
+    <input class="input" id="tourUntil" type="date">
+    <button class="btn primary wide" id="btnTourCreate">Crea il torneo</button>
+  </div>
+</section>
+
+<section id="tourView" class="screen">
+  <div class="panel tour-view">
+    <button class="link" data-go="tour">‹ Tornei</button>
+    <p class="tour-msg tour-flash" hidden></p>
+    <div id="tourBody"></div>
   </div>
 </section>
 
