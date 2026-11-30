@@ -2636,7 +2636,8 @@ function refreshMenuProfile() {
 }
 
 /* ───────────── Torneo (senza server: tutto passa tramite link) ─────────────
-   Link: #ti= invito · #tj= iscrizione (va a chi organizza) · #ts= tabellone con i risultati.
+   Chi crea scrive i nomi e manda nel gruppo un solo link (#ts=): il torneo parte subito.
+   Ognuno apre il link, tocca il proprio nome, gioca e rimanda il link aggiornato.
    I due sfidanti di ogni sfida hanno gli stessi dadi (a parità di dadi tenuti). */
 
 const TOUR_KEY = 'cd.tours', TSAVE_KEY = 'cd.tsave';
@@ -2652,7 +2653,7 @@ function putTour(T) { const all = loadTours(); all[T.id] = T; saveTours(all); }
 
 const b64e = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64d = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
-const tourUrl = (k, o) => `${location.origin}${location.pathname}#${k}=${b64e(o)}`;
+const tourUrl = o => `${location.origin}${location.pathname}#ts=${b64e(o)}`;
 
 // numeri casuali ripetibili: stessa chiave → stesso numero su ogni telefono
 function hashStr(s) {
@@ -2665,12 +2666,10 @@ const tourDie = (t, round, roll, i) => 1 + Math.floor(hashStr(`${t.seed}|${t.key
 const tourGem = (t, round, roll, i) => GEM_KEYS[Math.floor(hashStr(`${t.seed}|${t.key}|${round}|${roll}|${i}|c`) * 3)];
 
 const TOUR_RULES = { classic: 'Classiche', rainbow: 'Arcobaleno' };
-const fmtDay = iso => new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
-const signupOpen = T => !T.until || new Date().toISOString().slice(0, 10) <= T.until;
 const isHost = T => T.h === myDev();
-const meIn = T => T.ps.findIndex(p => p.d === myDev());
+const meIn = T => (Number.isInteger(T.me) ? T.me : -1);     // chi sono io: scelto su questo telefono, non viaggia nei link
 
-// Tabellone: ordine sorteggiato col seme, i "liberi" vanno contro i primi
+// Tabellone: ordine sorteggiato col seme, chi resta senza avversario passa direttamente
 function bracket(T) {
   const n = T.ps.length;
   const order = T.ps.map((_, i) => i).sort((a, b) => hashStr(`${T.s}|o|${a}`) - hashStr(`${T.s}|o|${b}`));
@@ -2680,10 +2679,10 @@ function bracket(T) {
   for (let r = 0; ; r++) {
     const ms = prev.map(([a, b], m) => {
       const key = `${r}.${m}`, res = T.res[key] || {};
-      const sa = a == null ? null : res[T.ps[a].d], sb = b == null ? null : res[T.ps[b].d];
+      const sa = a == null ? null : res[a] ?? null, sb = b == null ? null : res[b] ?? null;
       let w;                                        // undefined = in corso
       if (a === undefined || b === undefined) w = undefined;
-      else if (a === null || b === null) w = a ?? b; // passa da solo (o nessuno)
+      else if (a === null || b === null) w = a ?? b;
       else if (T.fo?.[key] != null) w = T.fo[key];
       else if (sa != null && sb != null) w = sa > sb ? a : sb > sa ? b : (hashStr(`${T.s}|${key}|tie`) < 0.5 ? a : b);
       return { key, r, m, a, b, sa, sb, w, bye: a === null || b === null, tie: sa != null && sa === sb };
@@ -2697,30 +2696,30 @@ function bracket(T) {
 const champion = T => { const r = bracket(T); return r[r.length - 1][0].w; };
 function myMatch(T) {
   const me = meIn(T);
-  if (me < 0 || !T.s) return null;
-  for (const ms of bracket(T)) for (const x of ms) if (!x.bye && (x.a === me || x.b === me) && x.w === undefined) return x;
+  if (me < 0) return null;
+  for (const ms of bracket(T)) for (const x of ms) if (x.a != null && x.b != null && (x.a === me || x.b === me) && x.w === undefined) return x;
   return null;
 }
 const roundName = (r, tot) => (r === tot - 1 ? 'Finale' : r === tot - 2 ? 'Semifinali' : r === tot - 3 ? 'Quarti' : `Turno ${r + 1}`);
 
-async function shareText(text, url, okMsg) {
+async function shareText(text, url) {
   try { if (navigator.share) { await navigator.share({ title: 'Yatzy', text: `${text}\n${url}` }); return; } } catch { return; }
   window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, '_blank');
-  try { await navigator.clipboard.writeText(`${text}\n${url}`); tourMsg(okMsg || 'Link copiato.'); } catch {}
-}
-async function copyText(url) {
-  try { await navigator.clipboard.writeText(url); tourMsg('Link copiato: incollalo dove vuoi.'); } catch { tourMsg(url); }
 }
 function tourMsg(t) { document.querySelectorAll('.tour-msg').forEach(el => { el.textContent = t; el.hidden = !t; }); }
 
-const stateOf = T => ({ id: T.id, n: T.n, r: T.r, h: T.h, hn: T.hn, until: T.until, ps: T.ps, s: T.s, res: T.res, fo: T.fo || {} });
-const shareState = T => shareText(champion(T) != null ? `🏆 Torneo "${T.n}": abbiamo un vincitore! Ecco il tabellone.` : `🎲 Torneo "${T.n}": ecco il tabellone aggiornato. Aprilo per vedere i risultati.`, tourUrl('ts', stateOf(T)));
+const stateOf = T => ({ id: T.id, n: T.n, r: T.r, h: T.h, hn: T.hn, ps: T.ps, s: T.s, res: T.res, fo: T.fo || {} });
+function shareState(T, first = false) {
+  const ch = champion(T);
+  const text = first ? `🎲 Torneo di Yatzy "${T.n}": siete dentro! Apri il link, tocca il tuo nome e gioca la tua sfida quando hai tempo.`
+    : ch != null ? `🏆 Torneo "${T.n}": ha vinto ${T.ps[ch].n}! Ecco il tabellone.`
+    : `🎲 Torneo "${T.n}": ho giocato! Apri il link per vedere il tabellone aggiornato.`;
+  shareText(text, tourUrl(stateOf(T)));
+}
 
 // Unisce un link ricevuto con quello che c'è sul telefono
 function mergeTour(o) {
-  const T = getTour(o.id) || { id: o.id, n: o.n, r: o.r, h: o.h, hn: o.hn, until: o.until, ps: [], s: null, res: {}, fo: {} };
-  if (o.ps && (o.s || !isHost(T))) T.ps = o.ps;
-  if (o.s && !T.s) T.s = o.s;
+  const T = getTour(o.id) || { id: o.id, n: o.n, r: o.r, h: o.h, hn: o.hn, ps: o.ps, s: o.s, res: {}, fo: {} };
   for (const [k, v] of Object.entries(o.res || {})) T.res[k] = { ...v, ...(T.res[k] || {}) };
   T.fo = { ...(o.fo || {}), ...(T.fo || {}) };
   putTour(T);
@@ -2728,29 +2727,24 @@ function mergeTour(o) {
 }
 
 function handleTourLink(raw) {
-  const m = String(raw).match(/#(t[ijs])=([A-Za-z0-9_-]+)/);
+  const m = String(raw).match(/#ts=([A-Za-z0-9_-]+)/);
   if (!m) return false;
-  let o; try { o = b64d(m[2]); } catch { return false; }
-  if (m[1] === 'ti') { const T = mergeTour(o); openTour(T.id); }
-  else if (m[1] === 'ts') { const T = mergeTour(o); openTour(T.id); tourMsg('Tabellone aggiornato.'); }
-  else if (m[1] === 'tj') {
-    const T = getTour(o.id);
-    if (!T || !isHost(T)) { show('tour'); renderTourList(); tourMsg('Questo è un link di iscrizione: va aperto sul telefono di chi organizza il torneo.'); return true; }
-    if (T.s) { openTour(T.id); tourMsg(`Il torneo è già partito: ${o.n} non può più iscriversi.`); return true; }
-    if (!T.ps.some(p => p.d === o.d)) T.ps.push({ n: String(o.n || 'Giocatore').slice(0, 14), d: o.d });
-    putTour(T); openTour(T.id); tourMsg(`Iscrizione ricevuta: ${o.n} è nel torneo!`);
-  }
+  let o; try { o = b64d(m[1]); } catch { return false; }
+  if (!o?.id || !Array.isArray(o.ps)) return false;
+  const T = mergeTour(o);
+  openTour(T.id);
+  if (meIn(T) >= 0) tourMsg('Tabellone aggiornato.');
   return true;
 }
 
 function renderTourList() {
   const all = Object.values(loadTours()).reverse();
   $('#tourList').innerHTML = all.length ? all.map(T => {
-    const mm = myMatch(T), ch = T.s ? champion(T) : undefined;
-    const st = !T.s ? (isHost(T) ? `Iscrizioni aperte · ${T.ps.length} iscritti` : 'In attesa che parta')
-      : ch != null ? `🏆 Ha vinto ${T.ps[ch].n}` : mm ? (mm.a === meIn(T) ? mm.sa : mm.sb) == null ? '🎲 Tocca a te giocare!' : 'Aspetti il tuo avversario' : 'In corso';
+    const mm = myMatch(T), ch = champion(T), me = meIn(T);
+    const st = ch != null ? `🏆 Ha vinto ${T.ps[ch].n}` : me < 0 ? 'Tocca per scegliere il tuo nome'
+      : mm ? ((mm.a === me ? mm.sa : mm.sb) == null ? '🎲 Tocca a te giocare!' : 'Aspetti il tuo avversario') : 'In corso';
     return `<button class="stage tour-item" data-id="${T.id}"><span class="medal">🏆</span><span class="info"><small>${TOUR_RULES[T.r]}</small><b>${esc(T.n)}</b><em>${st}</em></span></button>`;
-  }).join('') : '<p class="muted">Nessun torneo per ora. Creane uno o apri il link che ti hanno mandato.</p>';
+  }).join('') : '<p class="muted">Nessun torneo per ora.</p>';
 }
 
 let curTour = null;
@@ -2760,52 +2754,38 @@ function renderTour() {
   const T = getTour(curTour); if (!T) return show('tour');
   const me = meIn(T), host = isHost(T);
   let h = `<p class="label">Torneo · regole ${TOUR_RULES[T.r]}</p><h2>${esc(T.n)}</h2>`;
-  h += `<p class="muted small">Organizza ${esc(T.hn)}${T.until && !T.s ? ` · iscrizioni entro ${fmtDay(T.until)}` : ''}</p>`;
-  if (!T.s) {
-    if (host) {
-      h += `<p>Manda l'invito nel gruppo. Chi si iscrive ti rimanda un link: aprilo (o incollalo qui sotto) e lo trovi nella lista.</p>
-        <button class="btn primary wide" data-t="invite">Invita gli amici</button>
-        <button class="btn ghost wide" data-t="copyInvite">Copia il link d'invito</button>
-        <p class="label">Iscritti (${T.ps.length})</p>
-        <ul class="tour-ps">${T.ps.map((p, i) => `<li>${esc(p.n)}${p.d === T.h ? ' <small>(tu)</small>' : `<button class="link" data-t="kick" data-i="${i}">togli</button>`}</li>`).join('')}</ul>
-        <div class="paste-row"><input class="input" id="tourPaste2" placeholder="Incolla qui un link di iscrizione" autocomplete="off"><button class="btn" data-t="paste2">Aggiungi</button></div>
-        <button class="btn primary wide" data-t="start" ${T.ps.length < 2 ? 'disabled' : ''}>Avvia il torneo</button>
-        <p class="muted small">${signupOpen(T) ? 'Puoi avviarlo quando vuoi, anche prima della scadenza.' : 'Le iscrizioni sono scadute: avvia il torneo.'} Servono almeno 2 giocatori.</p>`;
-    } else if (T.joined) {
-      h += `<p>Hai chiesto di iscriverti come <b>${esc(T.joined)}</b>. Se non l'hai ancora fatto, manda il link a ${esc(T.hn)}.</p>
-        <button class="btn primary wide" data-t="join">Manda l'iscrizione a ${esc(T.hn)}</button>
-        <p class="muted small">Quando il torneo parte, ${esc(T.hn)} manderà nel gruppo il link del tabellone: aprilo e potrai giocare.</p>`;
-    } else if (signupOpen(T)) {
-      h += `<p>${esc(T.hn)} ti invita al torneo. Sfide secche a due a due: ognuno gioca quando ha tempo, chi fa più punti passa al turno dopo.</p>
-        <p class="label">Il tuo nome</p><input class="input" id="tourName" maxlength="14" value="${esc(profileName())}" autocomplete="off">
-        <button class="btn primary wide" data-t="joinNew">Iscriviti</button>`;
-    } else h += `<p>Le iscrizioni sono chiuse.</p>`;
-  } else {
-    const rounds = bracket(T), ch = champion(T), mm = myMatch(T);
-    if (ch != null) h += `<div class="tour-champ">🏆 <b>${esc(T.ps[ch].n)}</b> ha vinto il torneo!</div>`;
-    if (mm) {
-      const mine = mm.a === me ? mm.sa : mm.sb, opp = T.ps[mm.a === me ? mm.b : mm.a];
-      const saved = (() => { try { const s = JSON.parse(localStorage.getItem(TSAVE_KEY)); return s?.G?.tour?.id === T.id && s.G.tour.key === mm.key; } catch { return false; } })();
-      h += mine == null
-        ? `<div class="tour-turn"><p>${roundName(mm.r, rounds.length)}: tocca a te contro <b>${esc(opp.n)}</b>.</p><button class="btn primary wide" data-t="play">${saved ? 'Continua la tua sfida' : 'Gioca la tua sfida'}</button><p class="muted small">Avete gli stessi dadi: vince chi sceglie meglio. Puoi giocarla una volta sola.</p></div>`
-        : `<div class="tour-turn"><p>Hai fatto <b>${mine}</b> punti. Aspettiamo che giochi <b>${esc(opp.n)}</b>.</p><button class="btn primary wide" data-t="share">Manda il tuo risultato nel gruppo</button></div>`;
-    } else if (me >= 0 && ch == null) h += `<p class="muted">Sei stato eliminato, ma puoi seguire il torneo.</p>`;
-    h += `<div class="bracket">${rounds.map((ms, r) => `<div class="b-round"><p class="label">${roundName(r, rounds.length)}</p>${ms.map(x => {
-      if (x.bye && x.w == null && x.a !== undefined && x.b !== undefined) return '';
-      const nm = (i, s) => {
-        if (i === undefined) return `<div class="b-p wait"><span>…</span></div>`;
-        if (i === null) return `<div class="b-p bye"><span>passa il turno</span></div>`;
-        const hide = s != null && i !== me && x.w === undefined && (x.a === me || x.b === me) && (x.a === me ? x.sa : x.sb) == null;
-        return `<div class="b-p ${x.w === i ? 'win' : ''} ${i === me ? 'me' : ''}"><span>${esc(T.ps[i].n)}</span><b>${s == null ? (x.bye ? '' : '–') : hide ? '✓' : s}</b></div>`;
-      };
-      const fo = host && x.w === undefined && !x.bye && x.a != null && x.b != null
-        ? `<div class="b-fo">Non gioca? Fai passare: <button class="link" data-t="fo" data-k="${x.key}" data-i="${x.a}">${esc(T.ps[x.a].n)}</button> · <button class="link" data-t="fo" data-k="${x.key}" data-i="${x.b}">${esc(T.ps[x.b].n)}</button></div>` : '';
-      const note = x.tie && x.w != null && T.fo?.[x.key] == null ? '<div class="b-note">Pareggio: deciso a sorte</div>' : T.fo?.[x.key] != null ? '<div class="b-note">Passato a tavolino</div>' : '';
-      return `<div class="b-match">${nm(x.a, x.sa)}${nm(x.b, x.sb)}${note}${fo}</div>`;
-    }).join('')}</div>`).join('')}</div>`;
-    h += `<button class="btn wide" data-t="share">Manda il tabellone nel gruppo</button>`;
+  if (me < 0 && !T.watch) {
+    h += `<p>Chi sei?</p><div class="tour-who">${T.ps.map((p, i) => `<button class="btn" data-t="me" data-i="${i}">${esc(p.n)}</button>`).join('')}</div>
+      <button class="link" data-t="watch">Non gioco, voglio solo guardare</button>`;
+    $('#tourBody').innerHTML = h;
+    return;
   }
-  h += `<button class="link danger" data-t="del">Elimina dal telefono</button>`;
+  const rounds = bracket(T), ch = champion(T), mm = myMatch(T);
+  if (ch != null) h += `<div class="tour-champ">🏆 <b>${esc(T.ps[ch].n)}</b> ha vinto il torneo!</div>`;
+  if (mm) {
+    const mine = mm.a === me ? mm.sa : mm.sb, opp = T.ps[mm.a === me ? mm.b : mm.a];
+    const saved = (() => { try { const s = JSON.parse(localStorage.getItem(TSAVE_KEY)); return s?.G?.tour?.id === T.id && s.G.tour.key === mm.key; } catch { return false; } })();
+    h += mine == null
+      ? `<div class="tour-turn"><p>${roundName(mm.r, rounds.length)}: tocca a te contro <b>${esc(opp.n)}</b>.</p><button class="btn primary wide" data-t="play">${saved ? 'Continua la tua sfida' : 'Gioca la tua sfida'}</button><p class="muted small">Avete gli stessi dadi: vince chi sceglie meglio. Si gioca una volta sola.</p></div>`
+      : `<div class="tour-turn"><p>Hai fatto <b>${mine}</b> punti. Aspettiamo che giochi <b>${esc(opp.n)}</b>.</p><button class="btn primary wide" data-t="share">Manda il risultato nel gruppo</button></div>`;
+  } else if (me >= 0 && ch == null) {
+    const alive = rounds.flat().some(x => (x.a === me || x.b === me) && x.w === undefined);
+    h += alive ? `<p class="muted">Passi direttamente al turno dopo: aspetta che si giochino le altre sfide.</p>` : `<p class="muted">Sei fuori dal torneo, ma puoi seguirlo.</p>`;
+  }
+  h += `<div class="bracket">${rounds.map((ms, r) => `<div class="b-round"><p class="label">${roundName(r, rounds.length)}</p>${ms.map(x => {
+    const nm = (i, s) => {
+      if (i === undefined) return `<div class="b-p wait"><span>…</span></div>`;
+      if (i === null) return `<div class="b-p bye"><span>passa il turno</span></div>`;
+      const hide = s != null && i !== me && x.w === undefined && (x.a === me || x.b === me) && (x.a === me ? x.sa : x.sb) == null;
+      return `<div class="b-p ${x.w === i ? 'win' : ''} ${i === me ? 'me' : ''}"><span>${esc(T.ps[i].n)}</span><b>${s == null ? (x.bye ? '' : '–') : hide ? '✓' : s}</b></div>`;
+    };
+    const fo = host && x.w === undefined && !x.bye && x.a != null && x.b != null
+      ? `<div class="b-fo">Non gioca? Fai passare: <button class="link" data-t="fo" data-k="${x.key}" data-i="${x.a}">${esc(T.ps[x.a].n)}</button> · <button class="link" data-t="fo" data-k="${x.key}" data-i="${x.b}">${esc(T.ps[x.b].n)}</button></div>` : '';
+    const note = T.fo?.[x.key] != null ? '<div class="b-note">Passato a tavolino</div>' : x.tie && x.w != null ? '<div class="b-note">Pareggio: deciso a sorte</div>' : '';
+    return `<div class="b-match">${nm(x.a, x.sa)}${nm(x.b, x.sb)}${note}${fo}</div>`;
+  }).join('')}</div>`).join('')}</div>`;
+  h += `<button class="btn wide" data-t="share">Manda il tabellone nel gruppo</button>`;
+  h += `<div class="tour-foot">${me >= 0 ? `Sei <b>${esc(T.ps[me].n)}</b> · <button class="link" data-t="who">non sei tu?</button> · ` : ''}<button class="link" data-t="del">elimina dal telefono</button></div>`;
   $('#tourBody').innerHTML = h;
 }
 
@@ -2813,21 +2793,9 @@ function tourAction(e) {
   const b = e.target.closest('[data-t]'); if (!b) return;
   const T = getTour(curTour); if (!T) return;
   const t = b.dataset.t;
-  if (t === 'invite') shareText(`🎲 Ti invito al torneo di Yatzy "${T.n}" (regole ${TOUR_RULES[T.r]})!${T.until ? ` Iscrizioni entro ${fmtDay(T.until)}.` : ''} Apri il link per iscriverti:`, tourUrl('ti', { id: T.id, n: T.n, r: T.r, h: T.h, hn: T.hn, until: T.until }));
-  if (t === 'copyInvite') copyText(tourUrl('ti', { id: T.id, n: T.n, r: T.r, h: T.h, hn: T.hn, until: T.until }));
-  if (t === 'kick') { T.ps.splice(Number(b.dataset.i), 1); putTour(T); renderTour(); }
-  if (t === 'paste2') { const v = $('#tourPaste2').value; if (!handleTourLink(v)) tourMsg('Non riconosco questo link.'); }
-  if (t === 'joinNew') {
-    const n = $('#tourName').value.trim(); if (!n) return $('#tourName').focus();
-    localStorage.setItem('cd.name', n);
-    T.joined = n; putTour(T); renderTour();
-    shareText(`Ciao ${T.hn}, mi iscrivo al torneo "${T.n}" come ${n}. Apri questo link per aggiungermi:`, tourUrl('tj', { id: T.id, n, d: myDev() }));
-  }
-  if (t === 'join') shareText(`Ciao ${T.hn}, mi iscrivo al torneo "${T.n}" come ${T.joined}. Apri questo link per aggiungermi:`, tourUrl('tj', { id: T.id, n: T.joined, d: myDev() }));
-  if (t === 'start') {
-    if (!confirm(`Avviare il torneo con ${T.ps.length} giocatori? Dopo non si può più iscrivere nessuno.`)) return;
-    T.s = Math.random().toString(36).slice(2, 10); putTour(T); renderTour(); shareState(T);
-  }
+  if (t === 'me') { T.me = Number(b.dataset.i); delete T.watch; putTour(T); renderTour(); }
+  if (t === 'watch') { T.watch = true; putTour(T); renderTour(); }
+  if (t === 'who') { delete T.me; delete T.watch; putTour(T); renderTour(); }
   if (t === 'share') shareState(T);
   if (t === 'fo') {
     const i = Number(b.dataset.i);
@@ -2835,7 +2803,7 @@ function tourAction(e) {
     T.fo = { ...(T.fo || {}), [b.dataset.k]: i }; putTour(T); renderTour(); shareState(T);
   }
   if (t === 'play') playTourMatch(T);
-  if (t === 'del') { if (confirm('Eliminare questo torneo dal telefono?')) { const all = loadTours(); delete all[T.id]; saveTours(all); show('tour'); renderTourList(); } }
+  if (t === 'del') { if (confirm('Eliminare questo torneo dal telefono?')) { const all = loadTours(); delete all[T.id]; saveTours(all); show('tour'); } }
 }
 
 function playTourMatch(T) {
@@ -2853,37 +2821,41 @@ function playTourMatch(T) {
   newGame({ mode: 'tour', rainbow: T.r === 'rainbow', name1: T.ps[meIn(T)].n, tour: { id: T.id, key: mm.key, seed: T.s } });
 }
 
-// Fine della sfida: salva il punteggio e prepara il link da mandare
+// Fine della sfida: salva il punteggio sul telefono
 function tourEnd(total) {
   const T = getTour(G.tour.id); if (!T) return;
-  T.res[G.tour.key] = { ...(T.res[G.tour.key] || {}), [myDev()]: total };
+  T.res[G.tour.key] = { ...(T.res[G.tour.key] || {}), [meIn(T)]: total };
   putTour(T);
   localStorage.removeItem(TSAVE_KEY);
   curTour = T.id;
 }
 
+// Nuovo torneo: righe per i nomi (la prima sei tu)
+function tourRows(names) {
+  $('#tourNames').innerHTML = names.map((n, i) => `<input class="input tn" maxlength="14" value="${esc(n)}" placeholder="${i === 0 ? 'Il tuo nome' : `Giocatore ${i + 1}`}" autocomplete="off">`).join('');
+}
+const tourNamesNow = () => [...document.querySelectorAll('#tourNames .tn')].map(x => x.value);
+
 function createTour() {
-  const n = $('#tourNewName').value.trim() || 'Torneo di Yatzy';
-  const hn = $('#tourHostName').value.trim() || profileName() || 'Organizzatore';
-  localStorage.setItem('cd.name', hn);
-  const T = { id: Math.random().toString(36).slice(2, 9), n: n.slice(0, 30), r: segValue('segTourRules'), h: myDev(), hn, until: $('#tourUntil').value || null, ps: [{ n: hn, d: myDev() }], s: null, res: {}, fo: {} };
-  putTour(T); openTour(T.id);
+  const names = tourNamesNow().map(n => n.trim()).filter(Boolean);
+  if (names.length < 2) { tourMsg('Servono almeno 2 giocatori.'); return; }
+  if (new Set(names.map(n => n.toLowerCase())).size !== names.length) { tourMsg('Ci sono due nomi uguali: cambiane uno.'); return; }
+  localStorage.setItem('cd.name', names[0]);
+  const T = { id: Math.random().toString(36).slice(2, 9), n: ($('#tourNewName').value.trim() || 'Torneo di Yatzy').slice(0, 30), r: segValue('segTourRules'),
+    h: myDev(), hn: names[0], ps: names.map(n => ({ n })), s: Math.random().toString(36).slice(2, 10), res: {}, fo: {}, me: 0 };
+  putTour(T); openTour(T.id); shareState(T, true);
 }
 
 function initTour() {
-  $('#btnTour').addEventListener('click', () => { show('tour'); renderTourList(); tourMsg(''); });
-  $('#btnTourNew').addEventListener('click', () => {
-    $('#tourHostName').value = profileName();
-    const d = new Date(Date.now() + 2 * 864e5); $('#tourUntil').value = d.toISOString().slice(0, 10);
-    $('#tourUntil').min = new Date().toISOString().slice(0, 10);
-    show('tourNew');
-  });
+  $('#btnTour').addEventListener('click', () => show('tour'));
+  $('#btnTourNew').addEventListener('click', () => { $('#tourNewName').value = ''; tourRows([profileName(), '', '', '']); show('tourNew'); });
+  $('#btnTourMore').addEventListener('click', () => { const v = tourNamesNow(); if (v.length < 16) { tourRows([...v, '']); document.querySelectorAll('#tourNames .tn')[v.length].focus(); } });
   initSeg('segTourRules');
   $('#btnTourCreate').addEventListener('click', createTour);
-  $('#btnTourPaste').addEventListener('click', () => { if (!handleTourLink($('#tourPaste').value)) tourMsg('Non riconosco questo link: incolla tutto il messaggio o il link del torneo.'); });
+  $('#btnTourPaste').addEventListener('click', () => { if (!handleTourLink($('#tourPaste').value)) tourMsg('Non riconosco questo link: incolla tutto il messaggio del torneo.'); });
   $('#tourList').addEventListener('click', e => { const b = e.target.closest('.tour-item'); if (b) openTour(b.dataset.id); });
   $('#tourBody').addEventListener('click', tourAction);
-  if (/^#t[ijs]=/.test(location.hash)) {
+  if (/^#ts=/.test(location.hash)) {
     const h = location.hash;
     history.replaceState(null, '', location.pathname + location.search);
     setTimeout(() => handleTourLink(h), 0);

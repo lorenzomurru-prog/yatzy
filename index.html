@@ -282,13 +282,16 @@
   <div class="panel">
     <button class="link" data-go="menu">‹ Menù</button>
     <h2>Tornei</h2>
-    <p class="muted">Sfide secche a due a due, senza giocare in diretta: ognuno gioca la sua sfida quando ha tempo, chi fa più punti passa al turno dopo. I risultati si passano con un link nel gruppo WhatsApp.</p>
+    <p class="muted">Sfide secche a due a due, ognuno gioca quando ha tempo. Chi fa più punti passa al turno dopo.</p>
     <button class="btn primary wide" id="btnTourNew">Crea un torneo</button>
-    <p class="label">Ti hanno mandato un link?</p>
-    <div class="paste-row"><input class="input" id="tourPaste" placeholder="Incolla qui il messaggio o il link" autocomplete="off"><button class="btn" id="btnTourPaste">Apri</button></div>
-    <p class="tour-msg muted small" hidden></p>
     <p class="label">I tuoi tornei</p>
     <div class="map-list tour-list" id="tourList"></div>
+    <details class="tour-paste">
+      <summary>Il link del torneo non si apre qui?</summary>
+      <p class="muted small">Se il gioco è installato come app, copia il messaggio da WhatsApp e incollalo qui.</p>
+      <div class="paste-row"><input class="input" id="tourPaste" placeholder="Incolla il messaggio" autocomplete="off"><button class="btn" id="btnTourPaste">Apri</button></div>
+    </details>
+    <p class="tour-msg muted small" hidden></p>
   </div>
 </section>
 
@@ -297,18 +300,18 @@
     <button class="link" data-go="tour">‹ Tornei</button>
     <h2>Nuovo torneo</h2>
     <p class="label">Nome del torneo</p>
-    <input class="input" id="tourNewName" maxlength="30" placeholder="Es. Torneo di Natale" autocomplete="off">
-    <p class="label">Il tuo nome</p>
-    <input class="input" id="tourHostName" maxlength="14" placeholder="Il tuo nome" autocomplete="off">
+    <input class="input" id="tourNewName" maxlength="30" placeholder="Torneo di Yatzy" autocomplete="off">
     <p class="label">Regole</p>
     <div class="seg" id="segTourRules">
       <button data-v="classic" class="on">Classiche</button>
       <button data-v="rainbow">Arcobaleno</button>
     </div>
-    <p class="muted small">Battaglia e Bevuta si giocano solo dal vivo, contro un avversario al tavolo.</p>
-    <p class="label">Iscrizioni aperte fino a</p>
-    <input class="input" id="tourUntil" type="date">
-    <button class="btn primary wide" id="btnTourCreate">Crea il torneo</button>
+    <p class="label">Chi gioca</p>
+    <div id="tourNames"></div>
+    <button class="link" id="btnTourMore">+ Aggiungi un giocatore</button>
+    <p class="tour-msg tour-flash" hidden></p>
+    <button class="btn primary wide" id="btnTourCreate">Crea e manda nel gruppo</button>
+    <p class="muted small">Il torneo parte subito: manderai un solo link nel gruppo WhatsApp e ognuno toccherà il proprio nome.</p>
   </div>
 </section>
 

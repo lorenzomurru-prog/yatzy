@@ -1093,3 +1093,12 @@ body.shake-sm .game-grid { animation: shakeSm .35s ease; }
 .b-note, .b-fo { font-size: 12px; color: var(--muted); padding: 4px 10px 6px; border-top: 1px dashed var(--line); }
 .b-fo .link { font-size: 12px; padding: 0; min-height: 0; }
 .link.danger { display: block; margin: 18px auto 0; color: var(--muted); font-size: 13px; }
+.tour-who { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 14px; }
+.tour-who .btn { margin: 0; }
+.tour-foot { text-align: center; color: var(--muted); font-size: 13px; margin-top: 18px; }
+.tour-foot .link { font-size: 13px; padding: 0; min-height: 0; color: var(--muted); text-decoration: underline; }
+#tourNames .input { margin-bottom: 8px; }
+#btnTourMore { margin: 0 0 10px; }
+#btnTourCreate { margin-top: 14px; }
+.tour-paste { margin-top: 20px; color: var(--muted); font-size: 14px; }
+.tour-paste summary { cursor: pointer; }
