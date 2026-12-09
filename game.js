@@ -22,10 +22,26 @@ const RAINBOW_CATS = [
   { id: 'mono',  label: 'Monocolore',     hint: 'Cinque dello stesso colore · 40', rainbow: true },
   { id: 'fullc', label: 'Full di colori', hint: 'Tre di un colore e due di un altro · 20', rainbow: true },
 ];
+// IperYatzy: 10 dadi colorati, caselle pensate per tanti dadi (si sblocca finendo l'Avventura)
+const IPER_CATS = [
+  { id: 'dtris',  label: 'Doppio Tris',    hint: 'Due tris diversi · somma dei 6 dadi', iper: true },
+  { id: 'dpoker', label: 'Doppio Poker',   hint: 'Due poker diversi · somma degli 8 dadi', iper: true },
+  { id: 'dfull',  label: 'Doppio Full',    hint: 'Due full con tutti i 10 dadi · 60', iper: true },
+  { id: 'scalac', label: 'Scala completa', hint: 'Dall\'1 al 6 · 40', iper: true },
+  { id: 'dscala', label: 'Doppia scala',   hint: 'Due scale da cinque · 70', iper: true },
+  { id: 'y5',     label: 'Yatzy',          hint: 'Cinque uguali · 50', iper: true },
+  { id: 'y55',    label: 'Doppio Yatzy',   hint: 'Due cinquine uguali · 100', iper: true },
+  { id: 'iper',   label: 'IperYatzy',      hint: 'Dieci uguali · 250', iper: true },
+  { id: 'chance', label: 'Chance',         hint: 'Somma dei dadi' },
+  { id: 'bic',    label: 'Bicolore',       hint: 'Tutti di due soli colori · 40', iper: true, rainbow: true },
+  { id: 'mono7',  label: 'Monocolore',     hint: 'Almeno 7 dello stesso colore · 50', iper: true, rainbow: true },
+  { id: 'yreal',  label: 'Yatzy reale',    hint: 'Cinque uguali e dello stesso colore · 75', iper: true, rainbow: true },
+];
+const IPER_BONUS_AT = 126, IPER_BONUS = 70;
 const GEMS = { r: 'rubino', g: 'smeraldo', b: 'zaffiro' };
 const GEM_KEYS = Object.keys(GEMS);
 const rndGem = () => GEM_KEYS[Math.floor(Math.random() * 3)];
-const CAT = Object.fromEntries([...CATS, ...RAINBOW_CATS].map(c => [c.id, c]));
+const CAT = Object.fromEntries([...CATS, ...RAINBOW_CATS, ...IPER_CATS].map(c => [c.id, c]));
 const UPPER = CATS.filter(c => c.face);
 const LOWER = [...CATS.filter(c => !c.face), ...RAINBOW_CATS];
 const BONUS_AT = 63, BONUS = 35, CINQ_BONUS = 100;
@@ -58,7 +74,11 @@ const SNACKS = {
   salsiccia:   { name: 'salsiccia sarda', sober: 2 },
 };
 const shakesFor = id => ['full', 'small', 'large'].includes(id);   // Full e Scale: il tavolo gira al turno dopo
-const catsOf = p => (p.rainbow ? [...CATS, ...RAINBOW_CATS] : CATS);
+const catsOf = p => (p.iper ? [...UPPER, ...IPER_CATS] : p.rainbow ? [...CATS, ...RAINBOW_CATS] : CATS);
+const nDice = () => (G?.iper ? 10 : 5);
+const bonusAt = p => (p?.iper ? IPER_BONUS_AT : BONUS_AT);
+const bonusVal = p => (p?.iper ? IPER_BONUS : BONUS);
+const faceGoal = (p, f) => f * (p?.iper ? 6 : 3);       // quanti punti servono in una casella alta per restare in corsa per il bonus
 
 function counts(d) {
   const c = [0, 0, 0, 0, 0, 0, 0];
@@ -84,10 +104,46 @@ function colorCounts(col) {
   return Object.values(n).sort((a, b) => b - a);
 }
 
+// Due full con tutti e 10 i dadi (anche con numeri ripetuti tra i due full)
+function isDoubleFull(c) {
+  for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a !== b && c[a] >= 3 && c[b] >= 2) {
+    const r = c.slice(); r[a] -= 3; r[b] -= 2;
+    if (r.includes(3) && r.includes(2) && r.filter(v => v).length === 2) return true;
+  }
+  return false;
+}
+function iperScore(id, d, col) {
+  const c = counts(d), s = sum(d), max = Math.max(...c);
+  const faces = k => [6, 5, 4, 3, 2, 1].filter(f => c[f] >= k);
+  switch (id) {
+    case 'dtris':  { const f = faces(3); return f.length >= 2 ? 3 * (f[0] + f[1]) : 0; }
+    case 'dpoker': { const f = faces(4); return f.length >= 2 ? 4 * (f[0] + f[1]) : 0; }
+    case 'dfull':  return isDoubleFull(c) ? 60 : 0;
+    case 'scalac': return [1, 2, 3, 4, 5, 6].every(f => c[f] >= 1) ? 40 : 0;
+    case 'dscala': {
+      const ok = [1, 2, 3, 4, 5].every(f => c[f] >= 2) || [2, 3, 4, 5, 6].every(f => c[f] >= 2) || (c[1] >= 1 && c[6] >= 1 && [2, 3, 4, 5].every(f => c[f] >= 2));
+      return ok ? 70 : 0;
+    }
+    case 'y5':     return max >= 5 ? 50 : 0;
+    case 'y55':    return max === 10 || faces(5).length >= 2 ? 100 : 0;
+    case 'iper':   return max === 10 ? 250 : 0;
+    case 'chance': return s;
+    case 'bic':    return colorCounts(col)[2] === 0 && col?.[0] ? 40 : 0;
+    case 'mono7':  return colorCounts(col)[0] >= 7 ? 50 : 0;
+    case 'yreal': {
+      const m = {};
+      d.forEach((v, i) => { const k = v + (col?.[i] || ''); m[k] = (m[k] || 0) + 1; });
+      return col?.[0] && Math.max(...Object.values(m)) >= 5 ? 75 : 0;
+    }
+  }
+  return 0;
+}
+
 function scoreFor(id, d, joker, col) {
   const c = counts(d), s = sum(d), max = Math.max(...c);
   const cat = CAT[id];
   if (cat.face) return c[cat.face] * cat.face;
+  if (cat.iper || d.length === 10) return iperScore(id, d, col);
   switch (id) {
     case 'mono':   return colorCounts(col)[0] === 5 ? 40 : 0;
     case 'fullc':  { const n = colorCounts(col); return n[0] === 3 && n[1] === 2 ? 20 : 0; }
@@ -104,8 +160,8 @@ function scoreFor(id, d, joker, col) {
 
 const jokerFor = (p, d) => isCinq(d) && p.scores.cinq !== undefined;
 const upperSum = p => UPPER.reduce((a, c) => a + (p.scores[c.id] ?? 0), 0);
-const lowerSum = p => LOWER.reduce((a, c) => a + (p.scores[c.id] ?? 0), 0);
-const bonusOf = p => (upperSum(p) >= BONUS_AT ? BONUS : 0);
+const lowerSum = p => catsOf(p).filter(c => !c.face).reduce((a, c) => a + (p.scores[c.id] ?? 0), 0);
+const bonusOf = p => (upperSum(p) >= bonusAt(p) ? bonusVal(p) : 0);
 const totalOf = p => upperSum(p) + bonusOf(p) + lowerSum(p) + p.extra;
 const openCats = p => catsOf(p).filter(c => p.scores[c.id] === undefined).map(c => c.id);
 
@@ -190,6 +246,7 @@ const ADV_KEY = 'cd.adv';
 const loadAdv = () => { try { return JSON.parse(localStorage.getItem(ADV_KEY)) || { stars: {} }; } catch { return { stars: {} }; } };
 const saveAdv = a => localStorage.setItem(ADV_KEY, JSON.stringify(a));
 const stageUnlocked = (a, i) => i === 0 || (a.stars[STAGES[i].id] || 0) > 0 || (a.stars[STAGES[i - 1].id] || 0) > 0;
+const iperUnlocked = () => (loadAdv().stars.mammuthones || 0) > 0;
 const charmsOwned = a => STAGES.filter(s => s.unlock && (a.stars[s.id] || 0) > 0).map(s => s.unlock);
 
 // Stili di gioco degli avversari dell'avventura
@@ -240,9 +297,12 @@ function baseUtility(id, sc, p) {
     return u;
   }
   if (cat.face) {
-    if (upperSum(p) < BONUS_AT) u += (sc - cat.face * 3) * 0.9;
+    if (upperSum(p) < bonusAt(p)) u += (sc - faceGoal(p, cat.face)) * 0.9;
   } else if (id === 'chance') {
-    u -= 9;
+    u -= p.iper ? 16 : 9;
+  } else if (p.iper) {
+    if (id === 'dtris' || id === 'dpoker') u -= sc ? 6 : 3;
+    else if (sc === 0) u -= { y5: 10, y55: 5, dscala: 7, dfull: 5, scalac: 3, yreal: 5, mono7: 4, bic: 3 }[id] || 0;
   } else if (id === 'tris' || id === 'poker') {
     u -= sc ? 4 : 0;
   } else if (sc === 0) {
@@ -282,6 +342,53 @@ function bestKeep(d, p, level, col) {
     if (val > bestVal) { bestVal = val; bestMask = mask; }
   }
   return bestMask;
+}
+
+// IperYatzy: con 10 dadi le combinazioni da tenere sono 1024, troppe da provare tutte.
+// Tziu prova solo le mosse sensate (tenere un numero, un colore, una scala…) e sceglie la migliore.
+function iperCandidates(d, col) {
+  const n = d.length, c = counts(d), cands = [];
+  const keepIf = f => d.map((v, i) => f(v, i));
+  for (let f = 1; f <= 6; f++) if (c[f]) cands.push(keepIf(v => v === f));
+  const top = [1, 2, 3, 4, 5, 6].sort((a, b) => c[b] - c[a] || b - a);
+  cands.push(keepIf(v => v === top[0] || v === top[1]));
+  // scale: uno per numero (1-6), due per numero (1-5 / 2-6)
+  const takeUpTo = (want) => { const used = {}; return d.map(v => { if ((used[v] || 0) < (want[v] || 0)) { used[v] = (used[v] || 0) + 1; return true; } return false; }); };
+  cands.push(takeUpTo({ 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 }));
+  cands.push(takeUpTo({ 1: 2, 2: 2, 3: 2, 4: 2, 5: 2 }));
+  cands.push(takeUpTo({ 2: 2, 3: 2, 4: 2, 5: 2, 6: 2 }));
+  cands.push(takeUpTo({ [top[0]]: 3, [top[1]]: 2, [top[2]]: 3, [top[3]]: 2 }));
+  if (col) {
+    const cc = { r: 0, g: 0, b: 0 }; col.forEach(k => { if (k in cc) cc[k]++; });
+    const ks = Object.keys(cc).sort((a, b) => cc[b] - cc[a]);
+    cands.push(keepIf((v, i) => col[i] === ks[0]));
+    cands.push(keepIf((v, i) => col[i] === ks[0] || col[i] === ks[1]));
+    const m = {}; d.forEach((v, i) => { const k = v + col[i]; m[k] = (m[k] || 0) + 1; });
+    const best = Object.keys(m).sort((a, b) => m[b] - m[a])[0];
+    if (m[best] >= 2) cands.push(keepIf((v, i) => v + col[i] === best));
+  }
+  cands.push(keepIf(v => v >= 5));
+  cands.push(Array(n).fill(false));
+  return cands;
+}
+function bestKeepIper(d, p, level, col) {
+  const { sims, noise } = LEVELS[level];
+  const S = Math.max(12, Math.round(sims / 3));
+  let best = null, bestVal = bestUtility(d, p, col) + (STYLE_STOP[p.style] || 0);
+  const tmp = d.slice(), tmpC = col ? col.slice() : null;
+  for (const keep of iperCandidates(d, col)) {
+    let tot = 0;
+    for (let s = 0; s < S; s++) {
+      for (let i = 0; i < d.length; i++) {
+        tmp[i] = keep[i] ? d[i] : rnd6();
+        if (col) tmpC[i] = keep[i] ? col[i] : rndGem();
+      }
+      tot += bestUtility(tmp, p, tmpC || undefined);
+    }
+    const val = tot / S + (Math.random() - 0.5) * noise;
+    if (val > bestVal) { bestVal = val; best = keep; }
+  }
+  return best;      // null = fermati
 }
 
 function bestCategory(d, p, level, col) {
@@ -772,8 +879,9 @@ function newGame(setup) {
     setup = { ...setup, rainbow: st.rules === 'rainbow', battle: st.rules === 'battle', drink: st.rules === 'drink' };
   }
   if (setup.drink) setup = { ...setup, rainbow: true };          // in Bevuta ci sono anche Monocolore e Full colori
+  if (setup.iper) setup = { ...setup, rainbow: true, battle: false, drink: false };   // IperYatzy: 10 dadi colorati
   lastSetup = setup;
-  const mk = (name, cpu = false) => ({ name, cpu, scores: {}, extra: 0, rainbow: !!setup.rainbow, battle: !!setup.battle, drink: !!setup.drink, hp: MAX_HP, drunk: 0, drinks: [] });
+  const mk = (name, cpu = false) => ({ name, cpu, scores: {}, extra: 0, iper: !!setup.iper, rainbow: !!setup.rainbow, battle: !!setup.battle, drink: !!setup.drink, hp: MAX_HP, drunk: 0, drinks: [] });
   const players = [mk(setup.name1 || (setup.mode === 'duo' ? 'Giocatore 1' : profileName() || 'Tu'))];
   let level = setup.level, maxRolls = 3, adv = null;
   if (setup.mode === 'cpu') players.push(mk('Tziu Gonario', true));
@@ -804,7 +912,7 @@ function newGame(setup) {
     maxRolls = st.rolls || 3;
     adv = { stage: setup.stage, charm: setup.charm || null, charmUsed: false, armed: null, double: false };
   }
-  G = { players, cur: 0, round: 1, rounds: catsOf(players[0]).length, rainbow: !!setup.rainbow, battle: !!setup.battle, drink: !!setup.drink, colors: ['', '', '', '', ''], level, maxRolls, adv, dice: [0, 0, 0, 0, 0], held: [false, false, false, false, false], rollsLeft: maxRolls, rollsTotal: maxRolls, hasRolled: false, sel: null,
+  G = { players, cur: 0, round: 1, rounds: catsOf(players[0]).length, iper: !!setup.iper, rainbow: !!setup.rainbow, battle: !!setup.battle, drink: !!setup.drink, colors: Array(setup.iper ? 10 : 5).fill(''), level, maxRolls, adv, dice: Array(setup.iper ? 10 : 5).fill(0), held: Array(setup.iper ? 10 : 5).fill(false), rollsLeft: maxRolls, rollsTotal: maxRolls, hasRolled: false, sel: null,
     online: setup.mode === 'online' ? { me: setup.me } : null, tour: setup.tour || null };
   show('game');
   buildSheet();
@@ -829,7 +937,7 @@ function resume() {
     G = data.G; lastSetup = data.lastSetup;
     G.maxRolls ??= 3;
     G.rounds ??= 13;
-    G.colors ??= ['', '', '', '', ''];
+    G.colors ??= Array(nDice()).fill('');
   } catch { clearSave(); return; }
   show('game');
   buildSheet();
@@ -839,9 +947,9 @@ function resume() {
 /* ───────────── Flusso del turno ───────────── */
 
 function startTurn(first = false) {
-  G.dice = [0, 0, 0, 0, 0];
-  G.colors = ['', '', '', '', ''];
-  G.held = [false, false, false, false, false];
+  G.dice = Array(nDice()).fill(0);
+  G.colors = Array(nDice()).fill('');
+  G.held = Array(nDice()).fill(false);
   G.rollsLeft = G.rollsTotal = G.maxRolls;
   G.hasRolled = false;
   G.sel = null;
@@ -991,7 +1099,7 @@ function resolveBet() {
 }
 
 async function doRoll(preset) {
-  await rollDice([0, 1, 2, 3, 4].filter(i => !G.held[i]), preset);
+  await rollDice(G.dice.map((_, i) => i).filter(i => !G.held[i]), preset);
   G.rollsLeft--;
   G.hasRolled = true;
   if (G.tour) save();      // torneo: salva anche a metà turno, così non si può ripetere un lancio
@@ -1009,7 +1117,7 @@ function yatzyParty() {
   if (reducedMotion) { say(line('cinq')); return; }
   const b = document.createElement('div');
   b.className = 'yatzy-banner';
-  b.innerHTML = `<i class="rays"></i><b>${'YATZY!'.split('').map((ch, k) => `<span style="--k:${k}">${ch}</span>`).join('')}</b><small>${p.name}</small>`;
+  b.innerHTML = `<i class="rays"></i><b>${(G.iper ? 'IPERYATZY!' : 'YATZY!').split('').map((ch, k) => `<span style="--k:${k}">${ch}</span>`).join('')}</b><small>${p.name}</small>`;
   document.body.appendChild(b);
   setTimeout(() => b.remove(), 3200);
   document.querySelectorAll('#tray .die').forEach((el, i) => {
@@ -1058,6 +1166,17 @@ function zeroShame(id) {
 
 function react() {
   const d = G.dice, c = counts(d), human = isMe(curP());
+  if (G.iper) {
+    const max = Math.max(...c);
+    if (max === 10) yatzyParty();
+    else if (max >= 5 && Object.values(c).filter(v => v >= 5).length >= 2) { mood('wow'); say('Doppio Yatzy! Due cinquine in un colpo solo!'); FX.confetti(); haptic([40, 60, 40]); }
+    else if (scoreFor('yreal', d, false, G.colors)) { mood('wow'); say('Yatzy reale: cinque uguali e dello stesso colore!'); FX.burstAt($('#tray'), 60); }
+    else if (max >= 5) { mood('happy'); say('Yatzy! Cinque uguali.'); FX.burstAt($('#tray'), 45); haptic([30, 40, 30]); }
+    else if (scoreFor('dscala', d)) { mood('happy'); say('Doppia scala! Che ordine.'); FX.burstAt($('#tray'), 45); }
+    else if (scoreFor('dfull', d)) { mood('happy'); say('Doppio Full: tutti e dieci i dadi al loro posto.'); FX.burstAt($('#tray'), 40); }
+    else if (human) say(G.rollsLeft === 0 ? line('last') : line('hold'));
+    return;
+  }
   if (isCinq(d)) yatzyParty();
   else if (hasRun(d, 5)) { mood('happy'); say(line('large')); if (human) cameo(line('large'), 'dance'); FX.burstAt($('#tray'), 50); haptic([30, 40, 30]); }
   else if (c.includes(3) && c.includes(2)) { mood('happy'); say(line('full')); FX.burstAt($('#tray'), 35); }
@@ -1331,12 +1450,19 @@ async function cpuTurn() {
     busy = true; render();
     if (G.rollsLeft === 0) break;
     await sleep(T(650));
-    const keep = bestKeep(G.dice, p, G.level, G.rainbow ? G.colors : undefined);
-    if (keep === 31) break;
+    let held;
+    if (G.iper) {
+      const k = bestKeepIper(G.dice, p, G.level, G.colors);
+      if (!k) break;
+      held = k;
+    } else {
+      const keep = bestKeep(G.dice, p, G.level, G.rainbow ? G.colors : undefined);
+      if (keep === 31) break;
+      held = G.held.map((_, i) => !!((keep >> i) & 1));
+    }
     let changed = false;
-    for (let i = 0; i < 5; i++) {
-      const h = !!((keep >> i) & 1);
-      if (G.held[i] !== h) { G.held[i] = h; changed = true; }
+    for (let i = 0; i < G.held.length; i++) {
+      if (G.held[i] !== held[i]) { G.held[i] = held[i]; changed = true; }
     }
     if (changed) { Sound.click(); render(); await sleep(T(650)); }
   }
@@ -1356,15 +1482,16 @@ function endGame() {
   const totals = ps.map(shownTotal);
   const top = Math.max(...totals);
   const human = G.battle ? [] : ps.filter(isMe).map(totalOf);
-  const prevBest = Number(localStorage.getItem(BEST_KEY) || 0);
+  const bestKey = G.iper ? 'cd.best.iper' : BEST_KEY;
+  const prevBest = Number(localStorage.getItem(bestKey) || 0);
   const best = Math.max(prevBest, ...human);
-  if (best > 0) localStorage.setItem(BEST_KEY, best);
+  if (best > 0) localStorage.setItem(bestKey, best);
 
   let title;
   if (ps.length === 1) title = `${top} punti!`;
   else if (totals.every(t => t === top)) title = 'Pareggio!';
   else title = `Ha vinto ${ps[totals.indexOf(top)].name}!`;
-  let note = best > prevBest ? `Nuovo record personale: ${best}!` : `Il tuo record: ${best}`;
+  let note = best > prevBest ? `Nuovo record personale${G.iper ? ' a IperYatzy' : ''}: ${best}!` : `Il tuo record${G.iper ? ' a IperYatzy' : ''}: ${best}`;
   if (G.drink) {
     const w = ps[totals.indexOf(top)];
     note = ps.some(q => q.out) ? `${ps.filter(q => q.out).map(q => q.name).join(' e ')} è finito cottu. ${w.name} regge ancora!` : `Turni finiti: ${w.name} ha bevuto meno di tutti.`;
@@ -1395,7 +1522,7 @@ function endGame() {
     starsHtml = `<div class="stars big">${[0, 1, 2].map(k => `<span class="${k < stars ? 'on' : ''}">★</span>`).join('')}</div>`;
     const bits = [ok ? st.goalText + ': fatto!' : `Obiettivo: ${st.goalText.toLowerCase()}.`];
     if (ok && before === 0 && st.unlock) bits.push(`Hai ottenuto ${CHARMS[st.unlock].icon} ${CHARMS[st.unlock].name}!`);
-    if (ok && before === 0 && G.adv.stage === STAGES.length - 1) bits.push('Hai completato l\'avventura. Tziu Gonario è fiero di te!');
+    if (ok && before === 0 && G.adv.stage === STAGES.length - 1) bits.push('Hai completato l\'avventura. Tziu Gonario è fiero di te! Hai sbloccato IperYatzy: lo trovi in Partita classica, tra le regole.');
     if (ok && stars < 3) bits.push(`Prossima stella a ${st.stars[stars - 1]} ${st.starUnit || 'punti'}.`);
     note = bits.join(' ');
     if (ok && G.adv.stage < STAGES.length - 1) $('#btnNext').hidden = false;
@@ -1734,7 +1861,8 @@ const Shake = {
 function buildTray() {
   const tray = $('#tray');
   tray.innerHTML = '';
-  for (let i = 0; i < 5; i++) {
+  tray.classList.toggle('iper', nDice() === 10);
+  for (let i = 0; i < nDice(); i++) {
     const b = document.createElement('button');
     b.className = 'die';
     b.setAttribute('aria-label', `Dado ${i + 1}`);
@@ -1745,6 +1873,7 @@ function buildTray() {
 }
 
 function buildSheet() {
+  if ($('#tray').querySelectorAll('.die:not(.ghost)').length !== nDice()) buildTray();
   const two = G.players.length > 1;
   const head = `<thead><tr><th></th>${G.players.map((p, j) => `<th class="pcol" data-p="${j}">${esc(p.name)}</th>`).join('')}</tr></thead>`;
   const row = c => `<tr data-id="${c.id}"><td class="lbl"><span>${c.label}</span><small>${c.hint}</small></td>${G.players.map((_, j) => `<td class="cell" data-p="${j}"></td>`).join('')}</tr>`;
@@ -1757,9 +1886,9 @@ function buildSheet() {
   $('#sheet').innerHTML = head + '<tbody>' +
     UPPER.map(row).join('') +
     sumRow('upper', 'Parte alta') +
-    sumRow('bonus', `Bonus <small>(63 → +35)</small>`) +
-    LOWER.filter(c => !c.rainbow || G.rainbow).map(row).join('') +
-    sumRow('extra', 'Extra <small>(Yatzy extra, elisir)</small>') +
+    sumRow('bonus', `Bonus <small>(${bonusAt(G.players[0])} → +${bonusVal(G.players[0])})</small>`) +
+    catsOf(G.players[0]).filter(c => !c.face).map(row).join('') +
+    (G.iper ? '' : sumRow('extra', 'Extra <small>(Yatzy extra, elisir)</small>')) +
     sumRow('total', 'Totale') +
     '</tbody>';
 }
@@ -1767,6 +1896,9 @@ function buildSheet() {
 // Plancia a tessere del giocatore di turno
 const TILE_LABEL = { tris: 'Tris', poker: 'Poker', full: 'Full', chance: 'Chance', small: 'Scala 4', large: 'Scala 5', cinq: 'Yatzy', mono: 'Monocolore', fullc: 'Full colori' };
 const TILE_ORDER = ['tris', 'poker', 'full', 'chance', 'small', 'large', 'cinq', 'mono', 'fullc'];
+Object.assign(TILE_LABEL, { dtris: '2 Tris', dpoker: '2 Poker', dfull: '2 Full', scalac: 'Scala 1-6', dscala: '2 Scale', y5: 'Yatzy', y55: '2 Yatzy', iper: 'IperYatzy', bic: 'Bicolore', mono7: 'Mono 7', yreal: 'Yatzy reale' });
+const IPER_TILES = ['dtris', 'dpoker', 'dfull', 'chance', 'scalac', 'dscala', 'y5', 'y55', 'bic', 'mono7', 'yreal', 'iper'];
+const IPER_WIDE = ['iper', 'yreal'];
 // Icone delle caselle (disegnate qui, colore preso dal testo)
 const sq = (x, y, s = 6) => `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="1.6"/><circle cx="${x + s / 2}" cy="${y + s / 2}" r="1" class="f"/>`;
 const ICON = {
@@ -1777,9 +1909,13 @@ const ICON = {
   small:  `<svg viewBox="0 0 24 24"><path d="M2.5 21h5v-4.5h4.5v-4.5h4.5v-4.5h5V21z"/></svg>`,
   large:  `<svg viewBox="0 0 24 24"><path d="M2 21h4v-3.6h4v-3.6h4v-3.6h4V6.6h4V21z"/></svg>`,
   cinq:   `<svg viewBox="0 0 24 24"><path class="star" d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.6L12 17.2l-5.9 3.2 1.3-6.6-4.9-4.5 6.6-.8z"/></svg>`,
+  y55:    `<svg viewBox="0 0 24 24"><path class="star" d="M7 4l1.7 3.5 3.8.5-2.8 2.6.7 3.8L7 12.6l-3.4 1.8.7-3.8L1.5 8l3.8-.5z"/><path class="star" d="M17 10l1.7 3.5 3.8.5-2.8 2.6.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.6 3.8-.5z"/></svg>`,
+  iper:   `<svg viewBox="0 0 24 24"><path class="star" d="M12 1l2.4 5.3 5.8.2-4.5 3.7 1.6 5.6L12 12.6l-5.3 3.2 1.6-5.6L3.8 6.5l5.8-.2z"/><path d="M4 20h16M7 23h10"/></svg>`,
   mono:   `<svg viewBox="0 0 24 24"><path class="gem r" d="M7 4h10l4 5-9 11L3 9z"/><path d="M3 9h18M9 4l-1.5 5L12 20l4.5-11L15 4"/></svg>`,
   fullc:  `<svg viewBox="0 0 24 24"><path class="gem g" d="M3 7h6l2.5 3-5.5 7-5.5-7z"/><path class="gem b" d="M15 7h6l2.5 3-5.5 7-5.5-7z" transform="translate(-1.5 0)"/></svg>`,
 };
+
+const IPER_ICON = { dtris: 'tris', dpoker: 'poker', dfull: 'full', scalac: 'large', dscala: 'small', y5: 'cinq', bic: 'fullc', mono7: 'mono', yreal: 'mono' };
 
 function buildBoard() {
   const drinkTag = id => {
@@ -1795,7 +1931,9 @@ function buildBoard() {
   $('#board').innerHTML =
     `<div class="b-upper">${UPPER.map(c => tile(c.id, `<span class="mini">${pipsHTML(c.face)}</span>`, 'up')).join('')}</div>
      <div class="bonusbar"><i></i><b class="sheep" aria-hidden="true">🐑</b><span></span></div>
-     <div class="b-lower">${TILE_ORDER.filter(id => !CAT[id].rainbow || G.rainbow).map(id =>
+     <div class="b-lower">${G.iper
+    ? IPER_TILES.map(id => tile(id, `<span class="t-ico">${ICON[IPER_ICON[id]] || ICON[id]}</span><b>${TILE_LABEL[id]}</b>`, IPER_WIDE.includes(id) ? 'wide ' + id : id)).join('')
+    : TILE_ORDER.filter(id => !CAT[id].rainbow || G.rainbow).map(id =>
        tile(id, `<span class="t-ico">${ICON[id]}</span><b>${TILE_LABEL[id]}</b>`, ['cinq', 'mono', 'fullc'].includes(id) ? 'wide ' + id : id)).join('')}</div>`;
 }
 
@@ -1821,14 +1959,14 @@ function renderBoard(p, canAct) {
     t.disabled = !(canAct && !done && rolled());
   });
   if (best && canAct && !G.sel) best.classList.add('best');
-  const up = upperSum(p);
-  const pct = Math.min(100, Math.round(up / BONUS_AT * 100));
+  const up = upperSum(p), BA = bonusAt(p), BV = bonusVal(p);
+  const pct = Math.min(100, Math.round(up / BA * 100));
   $('#board .bonusbar i').style.width = `${pct}%`;
   $('#board .bonusbar .sheep').style.left = `calc(${pct}% - ${Math.round(pct * 0.22)}px)`;
-  $('#board .bonusbar').classList.toggle('got', up >= BONUS_AT);
+  $('#board .bonusbar').classList.toggle('got', up >= BA);
   $('#board .bonusbar span').textContent = G.battle
     ? (up >= BONUS_AT ? `Parte alta ${up} · cura +35 ottenuta!` : `Parte alta: cura · ${up} / 63 per una cura di +35`)
-    : (up >= BONUS_AT ? `Parte alta ${up} · bonus +35 conquistato!` : `Parte alta ${up} / 63 · bonus +35`);
+    : (up >= BA ? `Parte alta ${up} · bonus +${BV} conquistato!` : `Parte alta ${up} / ${BA} · bonus +${BV}`);
 }
 
 function render() {
@@ -1954,7 +2092,7 @@ function render() {
   });
   document.querySelectorAll('#sheet thead .pcol').forEach(th => th.classList.toggle('on', Number(th.dataset.p) === G.cur));
   const fill = (cls, fn) => document.querySelectorAll(`#sheet tr.${cls} td[data-p]`).forEach(td => { td.textContent = fn(G.players[Number(td.dataset.p)]); });
-  fill('upper', q => `${upperSum(q)}/63`);
+  fill('upper', q => `${upperSum(q)}/${bonusAt(q)}`);
   fill('bonus', q => bonusOf(q) || '');
   fill('extra', q => q.extra || '');
   document.querySelectorAll('#sheet tr.total td[data-p]').forEach(td => animateNum(td, shownTotal(G.players[Number(td.dataset.p)])));
@@ -2973,7 +3111,13 @@ function init() {
   refreshMenu();
 
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
-  $('#btnClassic').addEventListener('click', () => show('setup'));
+  $('#btnClassic').addEventListener('click', () => {
+    const b = $('#segRules [data-v="iper"]'), open = iperUnlocked();
+    b.classList.toggle('locked', !open);
+    b.textContent = open ? '✨ IperYatzy' : '🔒 IperYatzy';
+    if (segValue('segRules') === 'iper') $('#segRules [data-v="iper"]').click();
+    show('setup');
+  });
   $('#btnRules').addEventListener('click', () => show('rules'));
   $('#btnContinue').addEventListener('click', resume);
   $('#btnAdventure').addEventListener('click', () => show('map'));
@@ -3015,7 +3159,11 @@ function init() {
       rainbow: 'Ogni dado ha un colore: rubino, smeraldo o zaffiro. Due caselle in più: Monocolore (40) e Full di colori (20). 15 turni.',
       drink: 'Dadi colorati e 7 bicchieri a testa. Ogni combinazione fa bere all\'avversario una bevanda sarda: Ichnusa, vino nieddu, mirto, Vermentino, Cannonau e, per lo Yatzy, filu \'e ferru. La parte alta fa smaltire con pane carasau, culurgiones, casu marzu e salsiccia. Una volta puoi offrire un giro a tutti. Chi finisce i bicchieri è cottu!',
       battle: 'Si parte da 150 punti vita. La parte alta cura te, la parte bassa attacca l\'avversario. Vince chi lo manda a zero. Si gioca in due (da solo diventa contro Tziu Gonario).',
+      iper: iperUnlocked()
+        ? '10 dadi colorati e caselle nuove: Doppio Tris, Doppio Poker, Doppio Full, Scala completa, Doppia scala, Yatzy, Doppio Yatzy, IperYatzy (10 uguali, 250 punti!), Bicolore, Monocolore e Yatzy reale. Bonus a 126 punti nella parte alta. 18 turni.'
+        : '🔒 Finisci l\'Avventura battendo il Mammuthones per sbloccare IperYatzy: 10 dadi colorati, più combinazioni e più difficile.',
     }[v] || '';
+    $('#btnStart').disabled = v === 'iper' && !iperUnlocked();
   });
   $('#btnStart').addEventListener('click', () => {
     const name1 = $('#name1').value.trim();
@@ -3026,7 +3174,8 @@ function init() {
     if ((rules === 'battle' || rules === 'drink') && mode === 'solo') mode = 'cpu';
     const names = [name1, ...LOCAL.names.slice(1, LOCAL.count).map(n => (n || '').trim())];
     const chars = [myChar(), ...LOCAL.chars.slice(1, LOCAL.count)];
-    newGame({ mode, level: segValue('segLevel'), rainbow: rules === 'rainbow', battle: rules === 'battle', drink: rules === 'drink', name1, names, chars });
+    if (rules === 'iper' && !iperUnlocked()) return;
+    newGame({ mode, level: segValue('segLevel'), rainbow: rules === 'rainbow', battle: rules === 'battle', drink: rules === 'drink', iper: rules === 'iper', name1, names, chars });
   });
 
   initOnline();

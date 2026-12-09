@@ -1102,3 +1102,14 @@ body.shake-sm .game-grid { animation: shakeSm .35s ease; }
 #btnTourCreate { margin-top: 14px; }
 .tour-paste { margin-top: 20px; color: var(--muted); font-size: 14px; }
 .tour-paste summary { cursor: pointer; }
+
+/* ── IperYatzy ── */
+.seg.wrap button.iper-btn { flex-basis: 100%; }
+.seg button.iper-btn.locked { opacity: .55; }
+.tray.iper { display: grid; grid-template-columns: repeat(5, auto); justify-content: center; gap: 20px min(3vw, 14px); padding-top: 20px; }
+.tray.iper .die { --s: min(13vw, 58px); }
+.tray.iper .die.held { transform: translateY(-9px); }
+@media (min-width: 900px) { .tray.iper .die { --s: 66px; } }
+.b-lower .tile.iper .t-ico { color: var(--amber-l); }
+.b-lower .tile.wide.iper { grid-column: 1 / -1; justify-content: center; background: linear-gradient(180deg, rgba(255, 210, 138, .16), rgba(240, 166, 64, .06)); border-color: var(--amber); }
+.b-lower .tile.wide.iper b { font-size: 17px; letter-spacing: .04em; }
