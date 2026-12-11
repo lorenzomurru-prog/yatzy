@@ -2163,7 +2163,10 @@ function loadPeerJS() {
 
 const randCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('');
 const myName = () => ($('#onName').value.trim() || localStorage.getItem('cd.name') || 'Giocatore').slice(0, 14);
-const roomLink = code => `${location.origin}${location.pathname}?stanza=${code}`;
+// Su itch.io il gioco gira in un riquadro su un altro indirizzo: i link condivisi puntano sempre al sito.
+const SITE = 'https://lorenzomurru-prog.github.io/yatzy/';
+const baseUrl = () => (/(^|\.)itch\.(zone|io)$|hwcdn\.net$/.test(location.hostname) ? SITE : `${location.origin}${location.pathname}`);
+const roomLink = code => `${baseUrl()}?stanza=${code}`;
 const gameRunning = () => !!(G?.online && !G.online.over && $('#game').classList.contains('active'));
 
 function netStatus(text, kind = '') {
@@ -2604,7 +2607,7 @@ async function shareRoom() {
   const text = `Sfidami a Yatzy con Tziu Gonario! Codice stanza: ${NET.code} (fino a 4 giocatori)`;
   try {
     if (navigator.share) { await navigator.share({ title: 'Yatzy', text, url }); return; }
-  } catch { return; }
+  } catch (e) { if (e?.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(`${text} ${url}`); netStatus('Link copiato: incollalo su WhatsApp ai tuoi amici.', 'ok'); }
   catch { netStatus(`Manda questo link ai tuoi amici: ${url}`, 'ok'); }
 }
@@ -2791,7 +2794,7 @@ function putTour(T) { const all = loadTours(); all[T.id] = T; saveTours(all); }
 
 const b64e = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64d = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
-const tourUrl = o => `${location.origin}${location.pathname}#ts=${b64e(o)}`;
+const tourUrl = o => `${baseUrl()}#ts=${b64e(o)}`;
 
 // numeri casuali ripetibili: stessa chiave → stesso numero su ogni telefono
 function hashStr(s) {
@@ -2841,7 +2844,7 @@ function myMatch(T) {
 const roundName = (r, tot) => (r === tot - 1 ? 'Finale' : r === tot - 2 ? 'Semifinali' : r === tot - 3 ? 'Quarti' : `Turno ${r + 1}`);
 
 async function shareText(text, url) {
-  try { if (navigator.share) { await navigator.share({ title: 'Yatzy', text: `${text}\n${url}` }); return; } } catch { return; }
+  try { if (navigator.share) { await navigator.share({ title: 'Yatzy', text: `${text}\n${url}` }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
   window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, '_blank');
 }
 function tourMsg(t) { document.querySelectorAll('.tour-msg').forEach(el => { el.textContent = t; el.hidden = !t; }); }
