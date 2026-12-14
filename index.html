@@ -16,6 +16,7 @@
 
 <!-- MENÙ -->
 <section id="menu" class="screen active">
+  <button class="install-btn" id="btnInstall" hidden>⬇︎ Scarica l'app</button>
   <div class="menu-dice" aria-hidden="true">
     <span class="die deco d1"></span><span class="die deco d2"></span><span class="die deco d3"></span>
   </div>
@@ -336,6 +337,15 @@
     <button class="btn primary wide" id="btnNext" hidden>Tappa successiva</button>
     <button class="btn primary wide" id="btnAgain">Rivincita</button>
     <button class="btn wide" id="btnEndMenu">Menù</button>
+  </div>
+</div>
+
+<div id="installOverlay" class="overlay" hidden>
+  <div class="panel end">
+    <div class="portrait big" data-mentor></div>
+    <h2>Scarica l'app</h2>
+    <p id="installHow" class="install-how"></p>
+    <button class="btn primary wide" id="btnInstallOk">Ho capito</button>
   </div>
 </div>
 

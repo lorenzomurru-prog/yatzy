@@ -3003,6 +3003,41 @@ function initTour() {
   }
 }
 
+/* ───────────── Scarica l'app ─────────────
+   Si vede solo nel browser (non nell'app installata né dentro itch). */
+const PLAY_URL = ''; // quando l'app è pubblica: 'https://play.google.com/store/apps/details?id=com.murrudev.yatzy'
+let installEvt = null;
+if (document.referrer.startsWith('android-app://')) sessionStorage.setItem('cd.twa', '1');
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || sessionStorage.getItem('cd.twa') === '1';
+const inFrame = (() => { try { return window.top !== window; } catch { return true; } })();
+const isAndroid = /Android/i.test(navigator.userAgent);
+const isIOS = !isAndroid && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+function updateInstallBtn() {
+  $('#btnInstall').hidden = inFrame || isInstalled() || !(installEvt || isIOS || isAndroid);
+}
+async function installApp() {
+  if (PLAY_URL && isAndroid) { location.href = PLAY_URL; return; }
+  if (installEvt) {
+    const e = installEvt; installEvt = null;
+    try { await e.prompt(); await e.userChoice; } catch {}
+    updateInstallBtn();
+    return;
+  }
+  $('#installHow').innerHTML = isIOS
+    ? 'In Safari tocca <b>Condividi</b> (il quadrato con la freccia in su), poi <b>Aggiungi alla schermata Home</b>.<br>Troverai Yatzy tra le tue app, e funziona anche senza rete.'
+    : 'Apri il menu <b>⋮</b> di Chrome in alto a destra e scegli <b>Installa app</b> (o <b>Aggiungi a schermata Home</b>).<br>Troverai Yatzy tra le tue app, e funziona anche senza rete.';
+  $('#installOverlay').hidden = false;
+}
+function initInstall() {
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; updateInstallBtn(); });
+  addEventListener('appinstalled', () => { installEvt = null; $('#btnInstall').hidden = true; });
+  matchMedia('(display-mode: standalone)').addEventListener?.('change', updateInstallBtn);
+  $('#btnInstall').addEventListener('click', installApp);
+  $('#btnInstallOk').addEventListener('click', () => { $('#installOverlay').hidden = true; });
+  $('#installOverlay').addEventListener('click', e => { if (e.target.id === 'installOverlay') e.currentTarget.hidden = true; });
+  updateInstallBtn();
+}
+
 /* ───────────── Schermate e controlli ───────────── */
 
 function show(id) {
@@ -3235,6 +3270,8 @@ function init() {
     else if (/^Digit[1-5]$/.test(e.code)) dieClick(Number(e.code.slice(5)) - 1);
     else if (e.code === 'Enter' && G?.sel) choose(G.sel);
   });
+
+  initInstall();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});

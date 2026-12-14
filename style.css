@@ -290,6 +290,15 @@ button:disabled { cursor: default; }
 .deco.d3 .cube { animation-duration: 14s; }
 @keyframes spin { to { transform: rotateX(360deg) rotateY(720deg) rotateZ(360deg); } }
 #menu .menu-wrap { position: relative; z-index: 1; }
+#menu { position: relative; }
+.install-btn {
+  position: absolute; z-index: 2; top: max(10px, env(safe-area-inset-top)); right: 12px;
+  padding: 6px 12px; border-radius: 99px; font: 700 12px/1.2 var(--font-ui);
+  color: var(--amber-l); background: rgba(240, 166, 64, .14); border: 1px solid rgba(240, 166, 64, .45);
+}
+.install-btn:active { transform: scale(.96); }
+.install-how { font-size: 16px; line-height: 1.5; margin: 6px 0 4px; }
+.install-how b { color: var(--amber-l); }
 .toggles { display: flex; flex-direction: column; align-items: center; }
 
 /* Punteggio che vola */
