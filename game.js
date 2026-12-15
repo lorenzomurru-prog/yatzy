@@ -597,7 +597,7 @@ const LINES = {
   teaseWaste: ['Sicuro? Stai buttando le ciliegie e tenendo i noccioli.', 'Raccogli le mele acerbe quando quelle mature sono lì a terra?', 'Ehm… c\'era un fungo porcino e hai preso il sasso accanto.'],
   teaseLosing: ['Torna a casa con l\'asino, che a piedi non ci arrivi.', 'Oggi le pecore le paghi tu.', 'Ti sto facendo la barba senza rasoio.', 'Ti sto tosando come una pecora a giugno.', 'Ti conviene cambiare gioco: prova a morra.'],
   teaseLucky: ['Anche una capra cieca trova l\'erba, ogni tanto.', 'Fortuna sfacciata! Non ti abituare.', 'Ecco, il sole è uscito anche per te.'],
-  tziuWins: ['Il vecchio pastore non lo frega nessuno!', 'Vai, vai, che ti offro un bicchiere per consolarti.', 'Torna quando hai le spalle più larghe.', 'Ti ho fatto la barba senza rasoio.', 'Ti ho tosato come una pecora a giugno.'],
+  tziuWins: ['Il vecchio pastore non lo frega nessuno!', 'Vai, vai, che ti cùmbido un bicchiere per consolarti.', 'Torna quando hai le spalle più larghe.', 'Ti ho fatto la barba senza rasoio.', 'Ti ho tosato come una pecora a giugno.'],
   gloat: ['Eja! Il vecchio olivastro piega ma non si spezza!', 'Imparerai, giovane germoglio. Imparerai.', 'Eh eh! La tartaruga arriva sempre, lo sai.', 'Questa radice è vecchia, ma tiene ancora!'],
   cheer: ['Eja! Così si coltiva un campo!', 'Mi\'! Che bellezza, bellu meu!', 'Che raccolto! Mi hai fatto ballare la barba!', 'Splendido! Le api fanno festa!'],
   wisdom: [
@@ -650,6 +650,10 @@ const SARDO = {
     'Oh Deus, ite pena!|Oh Dio, che pena!',
     'Ses unu bellu macu!|Sei proprio matto!',
     'Gai no andat bene, no!|Così non va bene, no!',
+    'Tontu che pedra!|Scemo come una pietra!',
+    'Ballalloi!|Babbeo!',
+    'Ite cazzu de tiru!|Che c… di tiro!',
+    'Bae in malora!|Vai in malora!',
   ],
   cottu: ['Itte cazzu ses cottu??|Ma che c…, sei cotto??'],
   slow: [
@@ -659,6 +663,7 @@ const SARDO = {
     'Pàsia, pàsia…|Calma, calma…',
     'Ajò, chi s\'ora est passende!|Dai, che il tempo passa!',
     'Atzìccu atzìccu… ma non gai!|Piano piano… ma non così!',
+    'Bae a ti corcare!|Vai a dormire!',
     'Ti si raffredda il caffè!',
     'Mentre pensi, a me cresce la barba.',
     'Decidi, che le capre stanno già tornando a casa.',
@@ -702,10 +707,16 @@ const SARDO = {
   stupore: [
     'Comente cazzu est possìbile???|Come c… è possibile???',
     'Sa bagassa tua! Ite culu!|Accidenti a te! Che fortuna!',
+    'Lampu!|Accidenti!',
+    'Raju ti falet!|Ti cada un fulmine!',
+    'Cara \'e culu!|Faccia da culo!',
+    'Fizu \'e bagassa!|Figlio di p…!',
   ],
   zeru: [
     'Ahi ahi ahi, ses prus cottu de tziu Paskale!|Ahi ahi ahi, sei più ubriaco di zio Pasquale!',
     'Bae a mùnghere sas crabas, bae!|Vai a mungere le capre, vai!',
+    'Ite frigadura!|Che fregatura!',
+    'Bae in malora!|Vai in malora!',
   ],
   gloat: [
     'Su becciu at galu sas dentes!|Il vecchio ha ancora i denti!',
@@ -1345,7 +1356,7 @@ function commit(id) {
     if (Math.random() < 0.5) cameo(msg, 'cheer', false, 'g-ride');
   }
   else if (!msg && OPTS.tease && isMe(p) && sc >= 30 && tziuGap(p) > -Infinity && Math.random() < 0.3) {
-    msg = line('teaseLucky'); mood('wow', 2200);
+    msg = Math.random() < 0.45 ? pick(SARDO.stupore) : line('teaseLucky'); mood('wow', 2200);
   }
   else if (!msg && p.cpu && p.name === 'Tziu Gonario' && sc === 0 && Math.random() < 0.5 && tantrum()) { msg = RABBIA; }
   else if (!msg && p.cpu && p.name === 'Tziu Gonario' && sc >= 25 && Math.random() < 0.6) {
