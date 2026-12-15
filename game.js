@@ -3223,6 +3223,51 @@ async function coinToss(force) {
   return kind;
 }
 
+// Tziu Gonario sul palco: posa dell'arma e animazioni di colpo, schivata e botta presa
+const TZIU_STAGE = { idle: 'img/gonario/smirk.webp', leppa: 'img/gonario/rissa-leppa.webp', istrumpa: 'img/gonario/rissa-istrumpa.webp' };
+function tziuPose(kind) {
+  const img = $('.brawl-tziu');
+  img.getAnimations?.().forEach(x => x.cancel());
+  img.src = TZIU_STAGE[kind] || TZIU_STAGE.idle;
+  $('#brawlCoin').hidden = !!TZIU_STAGE[kind] && kind !== 'idle';
+  $('.panel.brawl').classList.toggle('armed', kind === 'leppa' || kind === 'istrumpa');
+  if (kind !== 'idle' && !reducedMotion) img.animate([{ transform: 'scale(.6) translateY(30px)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: .7 }, { transform: 'scale(1)' }], { duration: 450, easing: 'ease-out' });
+}
+function brawlFx(cls, ms) {
+  const fx = $('#brawlFx');
+  fx.className = 'brawl-fx'; void fx.offsetWidth; fx.classList.add(cls);
+  setTimeout(() => fx.classList.remove(cls), ms);
+}
+// Tziu colpisce verso lo schermo
+async function tziuStrike(kind) {
+  const img = $('.brawl-tziu'), panel = $('.panel.brawl');
+  if (reducedMotion) { brawlFx(kind === 'leppa' ? 'slash' : 'grab', 500); return; }
+  const frames = kind === 'leppa'
+    ? [{ transform: 'none' }, { transform: 'translateY(-6px) rotate(-8deg) scale(1.05)', offset: .25 }, { transform: 'translateY(40px) rotate(10deg) scale(2.1)', offset: .55 }, { transform: 'translateY(30px) rotate(4deg) scale(1.9)', offset: .7 }, { transform: 'none' }]
+    : [{ transform: 'none' }, { transform: 'scale(.92) translateY(8px)', offset: .25 }, { transform: 'scale(2.3) translateY(50px)', offset: .5 }, { transform: 'scale(2.2) translateY(20px)', offset: .62 }, { transform: 'scale(2.3) translateY(50px)', offset: .74 }, { transform: 'none' }];
+  const a = img.animate(frames, { duration: 900, easing: 'cubic-bezier(.4,0,.3,1)' });
+  setTimeout(() => {
+    brawlFx(kind === 'leppa' ? 'slash' : 'grab', 600);
+    panel.animate([{ transform: 'none' }, { transform: 'translate(-8px,4px)' }, { transform: 'translate(7px,-5px)' }, { transform: 'translate(-4px,2px)' }, { transform: 'none' }], { duration: 320 });
+    haptic(kind === 'leppa' ? [30, 20, 30] : [60, 30, 60]);
+  }, 480);
+  await a.finished.catch(() => {});
+}
+// Tziu manca il colpo
+async function tziuWhiff(kind) {
+  if (reducedMotion) return;
+  const a = $('.brawl-tziu').animate([{ transform: 'none' }, { transform: `translateX(${kind === 'leppa' ? 60 : -50}px) rotate(${kind === 'leppa' ? 18 : -10}deg) scale(1.2)`, offset: .45 }, { transform: 'translateX(30px) rotate(25deg) scale(1.1)', offset: .65 }, { transform: 'none' }], { duration: 750, easing: 'ease-in-out' });
+  await a.finished.catch(() => {});
+}
+// Tziu prende la botta / schiva il tuo colpo
+function tziuHurt() {
+  brawlFx('pow', 500);
+  if (!reducedMotion) $('.brawl-tziu').animate([{ transform: 'none', filter: 'none' }, { transform: 'translateX(-14px) rotate(-12deg) scale(.9)', filter: 'brightness(1.8) sepia(1) hue-rotate(-30deg)', offset: .2 }, { transform: 'translateX(10px) rotate(6deg) scale(.95)', offset: .5 }, { transform: 'none', filter: 'none' }], { duration: 600 });
+}
+function tziuDodge() {
+  if (!reducedMotion) $('.brawl-tziu').animate([{ transform: 'none' }, { transform: 'translateX(70px) rotate(14deg)', offset: .35 }, { transform: 'translateX(60px) rotate(10deg)', offset: .6 }, { transform: 'none' }], { duration: 650, easing: 'ease-in-out' });
+}
+
 // Minigioco: ferma la lancetta nella zona chiara, 3 volte. Restituisce i colpi riusciti.
 function brawlRound(q, r) {
   return new Promise(res => {
@@ -3260,6 +3305,7 @@ async function brawlTurn(q, kind) {
     for (let r = 0; r < 3; r++) {
       await sleep(T(650));
       const hit = Math.random() < brawlSkill(q);
+      await (hit ? tziuStrike(kind) : tziuWhiff(kind));
       hits += hit; marks.insertAdjacentHTML('beforeend', `<i class="${hit ? 'ok' : 'ko'}">${hit ? '✓' : '✗'}</i>`);
       hit ? sfx('hit', 15) : sfx('zero');
     }
@@ -3271,6 +3317,7 @@ async function brawlTurn(q, kind) {
   $('#brawlGame').hidden = false;
   for (let r = 0; r < 3; r++) {
     const hit = await brawlRound(q, r);
+    hit ? tziuHurt() : tziuDodge();
     hits += hit; marks.insertAdjacentHTML('beforeend', `<i class="${hit ? 'ok' : 'ko'}">${hit ? '✓' : '✗'}</i>`);
   }
   $('#brawlGame').hidden = true;
@@ -3281,6 +3328,7 @@ async function brawlTurn(q, kind) {
 async function runBrawl(a, b, force) {
   const coin = $('#brawlCoin');
   coin.getAnimations?.().forEach(x => x.cancel()); coin.style.transform = '';
+  tziuPose('idle');
   $('#brawlSetup').hidden = true; $('#brawlAgain').hidden = true;
   $('#brawlTitle').textContent = 'Rissa!';
   $('#brawlText').textContent = `${a.name} e ${b.name} si alzano dal tavolo… Tziu Gonario lancia la moneta!`;
@@ -3290,6 +3338,8 @@ async function runBrawl(a, b, force) {
   await sleep(T(900));
   const kind = await coinToss(force);
   const K = BRAWL[kind];
+  await sleep(T(350));
+  tziuPose(kind);
   $('#brawlTitle').textContent = `${K.icon} ${K.title}`;
   $('#brawlText').textContent = K.intro;
   await sleep(T(1600));
@@ -3306,6 +3356,7 @@ function openPractice(kind) {
   if (kind) PRACTICE.kind = kind;
   const ov = $('#brawlOverlay');
   $('#brawlCoin').getAnimations?.().forEach(x => x.cancel()); $('#brawlCoin').style.transform = '';
+  tziuPose('idle');
   $('#brawlTitle').textContent = 'Prova della rissa';
   $('#brawlText').textContent = 'Scegli come provarla. I bicchieri della partita non cambiano.';
   $('#brawlVs').innerHTML = ''; $('#brawlMarks').innerHTML = '';

@@ -1166,3 +1166,27 @@ body.shake-sm .game-grid { animation: shakeSm .35s ease; }
 .brawl-setup .label { margin: 10px 0 6px; }
 .brawl-setup .seg button { font-size: 13px; min-height: 38px; }
 body:has(.overlay:not([hidden])) #cameo { display: none !important; }
+
+/* Rissa: Tziu Gonario armato */
+.panel.brawl .brawl-tziu { position: relative; z-index: 3; transform-origin: 50% 85%; }
+.panel.brawl.armed .brawl-stage { height: 190px; }
+.panel.brawl.armed .brawl-tziu { height: 185px; }
+.brawl-fx { position: absolute; inset: -40px -60px; z-index: 4; pointer-events: none; }
+.brawl-fx.slash::before, .brawl-fx.slash::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 140%; height: 7px; border-radius: 4px;
+  background: linear-gradient(90deg, transparent, #fff 30%, #ffd0c8 60%, transparent);
+  box-shadow: 0 0 18px #fff, 0 0 30px #ff6b5a; transform-origin: center;
+  animation: slashCut .5s ease-out forwards;
+}
+.brawl-fx.slash::before { --r: 32deg; }
+.brawl-fx.slash::after { --r: -24deg; animation-delay: .08s; height: 4px; }
+@keyframes slashCut {
+  from { transform: translate(-50%, -50%) rotate(var(--r)) scaleX(0); opacity: 1; }
+  45% { transform: translate(-50%, -50%) rotate(var(--r)) scaleX(1); opacity: 1; }
+  to { transform: translate(-50%, -50%) rotate(var(--r)) scaleX(1.05); opacity: 0; }
+}
+.brawl-fx.grab::before { content: '💥'; position: absolute; left: 50%; top: 55%; font-size: 90px; transform: translate(-50%, -50%); animation: powPop .6s ease-out forwards; }
+.brawl-fx.grab::after { content: ''; position: fixed; inset: 0; background: radial-gradient(circle, transparent 40%, rgba(120, 30, 20, .55)); animation: grabFlash .6s ease-out forwards; }
+.brawl-fx.pow::before { content: '💫'; position: absolute; left: 50%; top: 30%; font-size: 56px; transform: translate(-50%, -50%); animation: powPop .5s ease-out forwards; }
+@keyframes powPop { from { transform: translate(-50%, -50%) scale(.2); opacity: 1; } 60% { transform: translate(-50%, -50%) scale(1.25); opacity: 1; } to { transform: translate(-50%, -50%) scale(1.4); opacity: 0; } }
+@keyframes grabFlash { from { opacity: 1; } to { opacity: 0; } }
