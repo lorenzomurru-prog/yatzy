@@ -51,6 +51,7 @@ const GLASSES = 10, SALUDE_ROUNDS = [4, 8, 12];
 // quanto si vede l'ubriachezza (0–4), in proporzione ai bicchieri bevuti
 // Livello di sbronza 0–4: i primi 3 bicchieri non si sentono; si barcolla da 7 rimasti (3 bevuti), poi un livello ogni 2 bicchieri
 const SOBER_GLASSES = 3;
+const canBrawl = q => (q?.drunk || 0) >= SOBER_GLASSES;   // rissa: appena si inizia a barcollare
 const dlv = q => { const d = q?.drunk || 0; return d < SOBER_GLASSES ? 0 : Math.min(4, 1 + Math.floor((d - SOBER_GLASSES) / 2)); };
 const DRINKS = {
   ichnusa:    { name: 'Ichnusa',         emoji: '🍺', color: '#e8b33a' },
@@ -1496,7 +1497,7 @@ async function cpuTurn() {
   if (pubOk() && !G.cpuPubDone?.[G.round + ':' + G.cur]) {
     (G.cpuPubDone ||= {})[G.round + ':' + G.cur] = true;
     const opp = battleTarget(p);
-    if (!p.brawlUsed && dlv(p) >= 2 && opp && !opp.cpu && Math.random() < 0.3) {
+    if (!p.brawlUsed && canBrawl(p) && opp && !opp.cpu && Math.random() < 0.3) {
       say(`${p.name}: «Ajò, fuori!» Vuole fare rissa!`); mood('wow', 1500);
       await sleep(T(1400));
       await brawl(p);
@@ -3129,9 +3130,9 @@ function pubRender(p, canAct) {
   $('#btnInsult').hidden = !mine || !!G.insultUsed;
   $('#btnInsult').disabled = !canAct;
   const opp = mine ? battleTarget(p) : null;
-  $('#btnBrawl').hidden = !mine || !!p.brawlUsed || dlv(p) < 2 || !opp || opp === p;
+  $('#btnBrawl').hidden = !mine || !!p.brawlUsed || !canBrawl(p) || !opp || opp === p;
   $('#btnBrawl').disabled = !canAct;
-  if (G.drink && dlv(p) >= 2) loadBrawlClips();
+  if (G.drink && canBrawl(p)) loadBrawlClips();
   $('#btnKnock').hidden = !G.knockWindow;
   if (!mine || G.insultUsed) $('#insultMenu').hidden = true;
 }
@@ -3446,7 +3447,7 @@ async function brawl(a) {
 }
 async function humanBrawl() {
   const p = curP();
-  if (!pubOk() || busy || !isMe(p) || p.brawlUsed || dlv(p) < 2) return;
+  if (!pubOk() || busy || !isMe(p) || p.brawlUsed || !canBrawl(p)) return;
   await brawl(p);
   afterPubEvent();
 }
