@@ -163,6 +163,8 @@ const upperSum = p => UPPER.reduce((a, c) => a + (p.scores[c.id] ?? 0), 0);
 const lowerSum = p => catsOf(p).filter(c => !c.face).reduce((a, c) => a + (p.scores[c.id] ?? 0), 0);
 const bonusOf = p => (upperSum(p) >= bonusAt(p) ? bonusVal(p) : 0);
 const totalOf = p => upperSum(p) + bonusOf(p) + lowerSum(p) + p.extra;
+// Quanti punti Tziu Gonario ha in più di p (−Infinity se non sta giocando)
+const tziuGap = p => { const t = G?.players?.find(q => q.cpu && q.name === 'Tziu Gonario'); return t ? totalOf(t) - totalOf(p) : -Infinity; };
 const openCats = p => catsOf(p).filter(c => p.scores[c.id] === undefined).map(c => c.id);
 
 /* ───────────── Tziu Gonario (computer) ───────────── */
@@ -586,10 +588,16 @@ const LINES = {
   ko: ['{n} è a terra! Anche la quercia più grande cade, se il vento soffia forte.', '{n} è senza punti vita! La tempesta è passata.'],
   bonus: ['Bonus della parte alta: +35! Hai piantato bene, e ora raccogli i frutti.'],
   extra: ['Un altro Yatzy: +100! Due arcobaleni nello stesso giorno!'],
-  teaseBad: ['Che lancio… nemmeno una lumaca bendata avrebbe fatto peggio.', 'Questi dadi sembrano foglie secche: sparsi e senza un perché.', 'Hai seminato sassi, caro mio. Non aspettarti il grano.', 'Un lancio così l\'ho visto fare solo a un riccio con i guanti.', 'Mmm. Anche il cuculo, quando sbaglia nido, fa più bella figura.'],
+  teaseBad: ['Che lancio… nemmeno una lumaca bendata avrebbe fatto peggio.', 'Questi dadi sembrano foglie secche: sparsi e senza un perché.', 'Hai seminato sassi, caro mio. Non aspettarti il grano.', 'Un lancio così l\'ho visto fare solo a un riccio con i guanti.', 'Mmm. Anche il cuculo, quando sbaglia nido, fa più bella figura.',
+    'Con questi dadi non apri neanche il cancello dell\'ovile.', 'Tira più forte, che i dadi dormono!', 'Ho visto galline giocare meglio.',
+    'Mia nonna, buonanima, tirava meglio a occhi chiusi.', 'Questi dadi li hai comprati alla fiera del paese sbagliato.', 'Hai la mano più storta di un ramo d\'olivastro.'],
   teaseNear: ['Ahia! Eri a un passo, come la volpe sotto l\'uva.', 'Quasi! Il pesce ha toccato l\'amo… e se n\'è andato ridendo.', 'Per un dado! Come il fiore che sboccia il giorno dopo la festa.', 'Così vicino! Il picchio ci prova cento volte, tu riprovaci.'],
-  teaseZero: ['Uno zero? Hai il pollice verde di un cactus di plastica.', 'Zero tondo, come un sasso di fiume. Almeno è liscio.', 'Hai appena innaffiato il deserto. Coraggio!', 'Zero. Perfino il bruco ride, e non ha nemmeno la bocca grande.'],
+  teaseZero: ['Uno zero? Hai il pollice verde di un cactus di plastica.', 'Zero tondo, come un sasso di fiume. Almeno è liscio.', 'Hai appena innaffiato il deserto. Coraggio!', 'Zero. Perfino il bruco ride, e non ha nemmeno la bocca grande.',
+    'Zero! Come le pecore che mi hai fatto scappare.', 'Hai buttato via la casella come il siero del formaggio.', 'Hai seminato e non hai raccolto niente.', 'Bravo! Hai fatto il formaggio senza il latte.'],
   teaseWaste: ['Sicuro? Stai buttando le ciliegie e tenendo i noccioli.', 'Raccogli le mele acerbe quando quelle mature sono lì a terra?', 'Ehm… c\'era un fungo porcino e hai preso il sasso accanto.'],
+  teaseLosing: ['Torna a casa con l\'asino, che a piedi non ci arrivi.', 'Oggi le pecore le paghi tu.', 'Ti sto facendo la barba senza rasoio.', 'Ti sto tosando come una pecora a giugno.', 'Ti conviene cambiare gioco: prova a morra.'],
+  teaseLucky: ['Anche una capra cieca trova l\'erba, ogni tanto.', 'Fortuna sfacciata! Non ti abituare.', 'Ecco, il sole è uscito anche per te.'],
+  tziuWins: ['Il vecchio pastore non lo frega nessuno!', 'Vai, vai, che ti offro un bicchiere per consolarti.', 'Torna quando hai le spalle più larghe.', 'Ti ho fatto la barba senza rasoio.', 'Ti ho tosato come una pecora a giugno.'],
   gloat: ['Eja! Il vecchio olivastro piega ma non si spezza!', 'Imparerai, giovane germoglio. Imparerai.', 'Eh eh! La tartaruga arriva sempre, lo sai.', 'Questa radice è vecchia, ma tiene ancora!'],
   cheer: ['Eja! Così si coltiva un campo!', 'Mi\'! Che bellezza, bellu meu!', 'Che raccolto! Mi hai fatto ballare la barba!', 'Splendido! Le api fanno festa!'],
   wisdom: [
@@ -651,6 +659,10 @@ const SARDO = {
     'Pàsia, pàsia…|Calma, calma…',
     'Ajò, chi s\'ora est passende!|Dai, che il tempo passa!',
     'Atzìccu atzìccu… ma non gai!|Piano piano… ma non così!',
+    'Ti si raffredda il caffè!',
+    'Mentre pensi, a me cresce la barba.',
+    'Decidi, che le capre stanno già tornando a casa.',
+    'Pensi tanto e poi sbagli lo stesso.',
   ],
   near: [
     'Eja, eja… comente no!|Sì, sì… come no!',
@@ -1318,7 +1330,7 @@ function commit(id) {
     zeroShame(id);
     if (OPTS.tease) {
       const r = Math.random();
-      msg = r < 0.5 ? SARDO.cottu[0] : r < 0.8 ? pick(SARDO.zeru) : sline('teaseZero', 'bad', 0.4);
+      msg = r < 0.35 ? SARDO.cottu[0] : r < 0.6 ? pick(SARDO.zeru) : sline('teaseZero', 'bad', 0.3);
       mood('smirk', 2600);
       cameo(msg, 'cheer', true, pick(['g-ride', 'g-ride', 'g-pecora', 'g-singhiozzo']));   // Tziu Gonario se la ride
     } else { msg = line('zero'); mood('sad'); }
@@ -1327,6 +1339,13 @@ function commit(id) {
     msg = Math.random() < 0.3 ? SARDO.cottu[0] : sline('teaseWaste', 'bad', 0.35);
     mood('smirk', 2600);
     if (Math.random() < 0.5) cameo(msg, 'cheer', false, 'g-ride');
+  }
+  else if (!msg && OPTS.tease && isMe(p) && !G.battle && !G.drink && tziuGap(p) >= 60 && Math.random() < 0.3) {
+    msg = line('teaseLosing'); mood('smirk', 2600);
+    if (Math.random() < 0.5) cameo(msg, 'cheer', false, 'g-ride');
+  }
+  else if (!msg && OPTS.tease && isMe(p) && sc >= 30 && tziuGap(p) > -Infinity && Math.random() < 0.3) {
+    msg = line('teaseLucky'); mood('wow', 2200);
   }
   else if (!msg && p.cpu && p.name === 'Tziu Gonario' && sc === 0 && Math.random() < 0.5 && tantrum()) { msg = RABBIA; }
   else if (!msg && p.cpu && p.name === 'Tziu Gonario' && sc >= 25 && Math.random() < 0.6) {
@@ -1541,6 +1560,10 @@ function endGame() {
   } else $('#btnNext').textContent = 'Tappa successiva';
   $('#btnAgain').classList.toggle('primary', $('#btnNext').hidden);
 
+  if (!G.adv && !G.tour && !G.online && ps.length > 1 && !totals.every(t => t === top)) {
+    const w = ps[totals.indexOf(top)];
+    if (w.cpu && w.name === 'Tziu Gonario' && OPTS.tease) note = `Tziu Gonario: «${line('tziuWins')}»${note ? ' ' + note : ''}`;
+  }
   $('#endTitle').textContent = title;
   $('#endScores').innerHTML = starsHtml + ps.map((p, i) =>
     `<div class="end-row ${totals[i] === top ? 'win' : ''}"><span>${p.ava ? `<i class="chip-ava">${avatarHTML(p.ava)}</i>` : ''}${esc(p.name)}</span><b>${totals[i]}${G.battle ? ' <small>PV</small>' : G.drink ? ' <small>🍷 rimasti</small>' : ''}</b></div>`).join('');
