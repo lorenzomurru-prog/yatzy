@@ -49,7 +49,9 @@ const MAX_HP = 150, BATTLE_BONUS_HEAL = 35, BATTLE_EXTRA_HIT = 50;
 // Bevuta: 10 bicchieri a testa. La parte bassa fa bere l'avversario, la parte alta fa smaltire.
 const GLASSES = 10, SALUDE_ROUNDS = [4, 8, 12];
 // quanto si vede l'ubriachezza (0–4), in proporzione ai bicchieri bevuti
-const dlv = q => Math.min(4, Math.round((q?.drunk || 0) * 4 / (GLASSES - 1)));
+// Livello di sbronza 0–4: i primi 3 bicchieri non si sentono; si barcolla da 7 rimasti (3 bevuti), poi un livello ogni 2 bicchieri
+const SOBER_GLASSES = 3;
+const dlv = q => { const d = q?.drunk || 0; return d < SOBER_GLASSES ? 0 : Math.min(4, 1 + Math.floor((d - SOBER_GLASSES) / 2)); };
 const DRINKS = {
   ichnusa:    { name: 'Ichnusa',         emoji: '🍺', color: '#e8b33a' },
   vino:       { name: 'vino nieddu',     emoji: '🍷', color: '#7a0f1d', short: 'vino' },
@@ -3388,7 +3390,7 @@ function openPractice(kind) {
   ov.hidden = false;
 }
 async function startPractice() {
-  const me = { name: (localStorage.getItem('cd.name') || 'Tu').slice(0, 14), ava: charSrc(myChar()), drunk: Math.round(PRACTICE.drunk * (GLASSES - 1) / 4) };
+  const me = { name: (localStorage.getItem('cd.name') || 'Tu').slice(0, 14), ava: charSrc(myChar()), drunk: [0, 3, 5, 7, 9][PRACTICE.drunk] || 0 };
   const foe = { name: 'Tziu Gonario', cpu: true, level: PRACTICE.level, drunk: 0 };
   const { ha, hb, K, kind } = await runBrawl(me, foe, PRACTICE.kind || undefined);
   if (hb > ha) { $('#brawlTitle').textContent = `${K.icon} ${ha} – ${hb}`; $('#brawlText').textContent = 'Tziu Gonario festeggia…'; await tziuClip(kind); }
