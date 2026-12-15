@@ -1162,3 +1162,7 @@ body.shake-sm .game-grid { animation: shakeSm .35s ease; }
 .brawl-meter.miss { box-shadow: 0 0 0 3px #ff9a92; animation: shakeX .3s; }
 @keyframes shakeX { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 .brawl .btn { margin-top: 6px; }
+.brawl-setup, .brawl-again { text-align: left; }
+.brawl-setup .label { margin: 10px 0 6px; }
+.brawl-setup .seg button { font-size: 13px; min-height: 38px; }
+body:has(.overlay:not([hidden])) #cameo { display: none !important; }

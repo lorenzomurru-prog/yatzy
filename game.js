@@ -3201,16 +3201,16 @@ function cpuMaybeKnock() {
   return knockOutcome(cpu, me) ? cpu : null;
 }
 
-/* Rissa: Tziu Gonario lancia la moneta (coltello o s'istrumpa), poi un minigioco di tempismo */
+/* Rissa: Tziu Gonario lancia la moneta (leppa o s'istrumpa), poi un minigioco di tempismo */
 const BRAWL = {
-  coltello: { icon: '🔪', title: 'Coltello!', intro: 'Fuori sa resolza! Chi colpisce meglio stocca l\'altro.', act: 'Colpisci!', win: (w, l) => `${w} ha stoccato ${l}!` },
+  leppa: { icon: '🔪', title: 'Sa leppa!', intro: 'Fuori sa leppa! Chi colpisce meglio stocca l\'altro.', act: 'Colpisci!', win: (w, l) => `${w} ha stoccato ${l}!` },
   istrumpa: { icon: '🤼', title: "S'istrumpa!", intro: 'Vi afferrate per le spalle: chi butta a terra l\'altro vince.', act: 'Spingi!', win: (w, l) => `${w} ha buttato a terra ${l}!` },
 };
-const brawlSkill = q => Math.max(0.2, ({ easy: 0.42, normal: 0.56, hard: 0.68 }[q.level || G.level] || 0.55) - dlv(q) * 0.04);
+const brawlSkill = q => Math.max(0.2, ({ easy: 0.42, normal: 0.56, hard: 0.68 }[q.level || G?.level] || 0.55) - dlv(q) * 0.04);
 
-async function coinToss() {
-  const coin = $('#brawlCoin'), kind = Math.random() < 0.5 ? 'coltello' : 'istrumpa';
-  const end = (kind === 'coltello' ? 1800 : 1980);
+async function coinToss(force) {
+  const coin = $('#brawlCoin'), kind = force || (Math.random() < 0.5 ? 'leppa' : 'istrumpa');
+  const end = (kind === 'leppa' ? 1800 : 1980);
   sfx('click');
   if (reducedMotion) { coin.style.transform = `rotateY(${end}deg)`; await sleep(300); return kind; }
   const a = coin.animate([
@@ -3230,12 +3230,12 @@ function brawlRound(q, r) {
     const w = Math.max(0.12, 0.26 - dlv(q) * 0.025 - r * 0.03), c = 0.2 + Math.random() * 0.6;
     zone.style.left = `${Math.round((c - w / 2) * 100)}%`; zone.style.width = `${Math.round(w * 100)}%`;
     const speed = (2.1 + r * 0.8) * (1 + dlv(q) * 0.08), wob = dlv(q) * 0.012;
-    let x = 0, raf = 0, done = false;
+    let raf = 0, done = false;
     const t0 = performance.now();
+    // posizione della lancetta in un istante (0–1): si calcola anche al momento esatto del tocco
+    const at = now => { const t = (now - t0) / 1000; return Math.min(1, Math.max(0, (Math.sin(t * speed) + 1) / 2 + Math.sin(t * 13) * wob)); };
     const frame = now => {
-      const t = (now - t0) / 1000;
-      x = (Math.sin(t * speed) + 1) / 2 + Math.sin(t * 13) * wob;
-      needle.style.left = `${Math.round(Math.min(1, Math.max(0, x)) * 1000) / 10}%`;
+      needle.style.left = `${Math.round(at(now) * 1000) / 10}%`;
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -3246,7 +3246,7 @@ function brawlRound(q, r) {
       hit ? sfx('hit', 20) : sfx('zero'); haptic(hit ? [20, 20, 40] : 15);
       setTimeout(() => res(hit), 550);
     };
-    btn.onclick = () => finish(Math.abs(x - c) <= w / 2);
+    btn.onclick = () => { const x = at(performance.now()); needle.style.left = `${Math.round(x * 1000) / 10}%`; finish(Math.abs(x - c) <= w / 2); };
     const to = setTimeout(() => finish(false), 4500);
   });
 }
@@ -3256,7 +3256,7 @@ async function brawlTurn(q, kind) {
   let hits = 0;
   if (q.cpu) {
     $('#brawlGame').hidden = true;
-    $('#brawlText').textContent = `${q.name} prova ${kind === 'coltello' ? 'i suoi colpi' : 'a spingere'}…`;
+    $('#brawlText').textContent = `${q.name} prova ${kind === 'leppa' ? 'i suoi colpi' : 'a spingere'}…`;
     for (let r = 0; r < 3; r++) {
       await sleep(T(650));
       const hit = Math.random() < brawlSkill(q);
@@ -3277,20 +3277,18 @@ async function brawlTurn(q, kind) {
   await sleep(T(400));
   return hits;
 }
-async function brawl(a) {
-  const b = battleTarget(a);
-  if (!pubOk() || !b || b === a || a.brawlUsed) return;
-  a.brawlUsed = true;
-  busy = true; render();
-  const ov = $('#brawlOverlay'), coin = $('#brawlCoin');
+// Moneta + minigioco per i due sfidanti (non tocca i bicchieri)
+async function runBrawl(a, b, force) {
+  const coin = $('#brawlCoin');
   coin.getAnimations?.().forEach(x => x.cancel()); coin.style.transform = '';
+  $('#brawlSetup').hidden = true; $('#brawlAgain').hidden = true;
   $('#brawlTitle').textContent = 'Rissa!';
   $('#brawlText').textContent = `${a.name} e ${b.name} si alzano dal tavolo… Tziu Gonario lancia la moneta!`;
   $('#brawlMarks').innerHTML = ''; $('#brawlGame').hidden = true; $('#btnBrawlOk').hidden = true;
   $('#brawlVs').innerHTML = [a, b].map(q => `<span>${pubFace(q) ? avatarHTML(pubFace(q)) : q.icon || '🙂'}<b>${esc(q.name)}</b></span>`).join('<i>VS</i>');
-  ov.hidden = false;
+  $('#brawlOverlay').hidden = false;
   await sleep(T(900));
-  const kind = await coinToss();
+  const kind = await coinToss(force);
   const K = BRAWL[kind];
   $('#brawlTitle').textContent = `${K.icon} ${K.title}`;
   $('#brawlText').textContent = K.intro;
@@ -3299,6 +3297,55 @@ async function brawl(a) {
   $('#brawlText').textContent = `${a.name}: ${ha} colpi su 3.`;
   await sleep(T(900));
   const hb = await brawlTurn(b, kind);
+  return { ha, hb, K, kind };
+}
+
+/* Prova della rissa (link ?prova=rissa, ?prova=leppa, ?prova=istrumpa): si gioca solo il minigioco */
+const PRACTICE = { kind: '', drunk: 0, level: 'normal' };
+function openPractice(kind) {
+  if (kind) PRACTICE.kind = kind;
+  const ov = $('#brawlOverlay');
+  $('#brawlCoin').getAnimations?.().forEach(x => x.cancel()); $('#brawlCoin').style.transform = '';
+  $('#brawlTitle').textContent = 'Prova della rissa';
+  $('#brawlText').textContent = 'Scegli come provarla. I bicchieri della partita non cambiano.';
+  $('#brawlVs').innerHTML = ''; $('#brawlMarks').innerHTML = '';
+  $('#brawlGame').hidden = true; $('#btnBrawlOk').hidden = true; $('#brawlAgain').hidden = true;
+  const seg = (id, val) => $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === String(val)));
+  seg('#prKind', PRACTICE.kind); seg('#prDrunk', PRACTICE.drunk); seg('#prLevel', PRACTICE.level);
+  $('#brawlSetup').hidden = false;
+  ov.hidden = false;
+}
+async function startPractice() {
+  const me = { name: (localStorage.getItem('cd.name') || 'Tu').slice(0, 14), ava: charSrc(myChar()), drunk: Math.round(PRACTICE.drunk * (GLASSES - 1) / 4) };
+  const foe = { name: 'Tziu Gonario', cpu: true, level: PRACTICE.level, drunk: 0 };
+  const { ha, hb, K } = await runBrawl(me, foe, PRACTICE.kind || undefined);
+  $('#brawlTitle').textContent = `${K.icon} ${ha} – ${hb}`;
+  $('#brawlText').textContent = ha === hb ? 'Pari! Tziu Gonario vi separa.' : ha > hb ? `${K.win(me.name, foe.name)} Hai vinto la rissa.` : `${K.win(foe.name, me.name)} Hai perso la rissa.`;
+  $('#brawlAgain').hidden = false;
+}
+function initPractice() {
+  ['#prKind', '#prDrunk', '#prLevel'].forEach(id => $(id).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const key = { '#prKind': 'kind', '#prDrunk': 'drunk', '#prLevel': 'level' }[id];
+    PRACTICE[key] = key === 'drunk' ? Number(b.dataset.v) : b.dataset.v;
+    $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  $('#btnPrStart').addEventListener('click', startPractice);
+  $('#btnPrAgain').addEventListener('click', () => openPractice());
+  ['#btnPrClose', '#btnPrClose2'].forEach(id => $(id).addEventListener('click', () => { $('#brawlOverlay').hidden = true; }));
+  const pr = new URLSearchParams(location.search).get('prova');
+  if (pr && /^(rissa|leppa|istrumpa)$/.test(pr)) {
+    history.replaceState(null, '', location.pathname);
+    setTimeout(() => openPractice(pr === 'rissa' ? '' : pr), 600);
+  }
+}
+
+async function brawl(a) {
+  const b = battleTarget(a);
+  if (!pubOk() || !b || b === a || a.brawlUsed) return;
+  a.brawlUsed = true;
+  busy = true; render();
+  const { ha, hb, K } = await runBrawl(a, b);
   let text;
   if (ha === hb) text = `${ha} a ${hb}: pari! Tziu Gonario vi separa e vi rimette a sedere.`;
   else {
@@ -3315,7 +3362,7 @@ async function brawl(a) {
   $('#brawlText').textContent = text;
   $('#btnBrawlOk').hidden = false;
   await new Promise(res => { $('#btnBrawlOk').onclick = res; });
-  ov.hidden = true;
+  $('#brawlOverlay').hidden = true;
   busy = false;
   say(text);
   save();
@@ -3610,6 +3657,7 @@ function init() {
 
   initInstall();
   initPub();
+  initPractice();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
