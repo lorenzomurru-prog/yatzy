@@ -46,8 +46,8 @@ const UPPER = CATS.filter(c => c.face);
 const LOWER = [...CATS.filter(c => !c.face), ...RAINBOW_CATS];
 const BONUS_AT = 63, BONUS = 35, CINQ_BONUS = 100;
 const MAX_HP = 150, BATTLE_BONUS_HEAL = 35, BATTLE_EXTRA_HIT = 50;
-// Bevuta: 5 bicchieri a testa. La parte bassa fa bere l'avversario, la parte alta fa smaltire.
-const GLASSES = 7, SALUDE_ROUNDS = [4, 8, 12];
+// Bevuta: 10 bicchieri a testa. La parte bassa fa bere l'avversario, la parte alta fa smaltire.
+const GLASSES = 10, SALUDE_ROUNDS = [4, 8, 12];
 // quanto si vede l'ubriachezza (0–4), in proporzione ai bicchieri bevuti
 const dlv = q => Math.min(4, Math.round((q?.drunk || 0) * 4 / (GLASSES - 1)));
 const DRINKS = {
@@ -210,20 +210,20 @@ const STAGES = [
     foe: { name: 'Il barista', img: 'barista', icon: '🍷', level: 'normal', style: 'impulsivo',
       quote: 'Un lancio, un bicchiere, e via! Qui non si perde tempo.',
       lines: ['Alla salute!', 'Offre la casa!'] },
-    rules: 'drink', goal: { type: 'beat' }, goalText: 'Batti il barista a Bevuta: fallo finire cottu prima di te', stars: [3, 5], starUnit: 'bicchieri rimasti' },
+    rules: 'drink', goal: { type: 'beat' }, goalText: 'Batti il barista a Bevuta: fallo finire cottu prima di te', stars: [4, 7], starUnit: 'bicchieri rimasti' },
   { id: 'paskale', place: 'Sa Cantina', icon: '🍶',
     desc: 'In fondo alla cantina, tra le botti, ti aspetta Tziu Paskale: ancora più cottu di Tziu Gonario. Parte già con due bicchieri in corpo, ma gioca da maestro… quando non si addormenta.',
-    foe: { name: 'Tziu Paskale', img: 'paskale', icon: '🍶', level: 'hard', style: 'dormiglione', drunk: 2,
+    foe: { name: 'Tziu Paskale', img: 'paskale', icon: '🍶', level: 'hard', style: 'dormiglione', drunk: 3,
       quote: 'Hic… chi ha detto che sono ubriaco? Siediti, che ti insegno io i dadi.',
       lines: ['Eh eh! Anche da mezzo addormentato ti batto!', 'Hic! Questo tiro lo dedico al fiasco.'] },
-    rules: 'drink', goal: { type: 'beat' }, goalText: 'Batti Tziu Paskale a Bevuta: fallo finire cottu prima di te', stars: [3, 5], starUnit: 'bicchieri rimasti',
+    rules: 'drink', goal: { type: 'beat' }, goalText: 'Batti Tziu Paskale a Bevuta: fallo finire cottu prima di te', stars: [4, 7], starUnit: 'bicchieri rimasti',
     intro: 'Attento a Tziu Paskale: è più cottu di me, ma coi dadi è un volpone… hic!' },
   { id: 'bonaria', place: 'Sa Domo', icon: '🧹',
     desc: 'Tzia Bonaria, la moglie di Tziu Gonario, è venuta a riportarlo a casa. Il vino non lo sopporta e ogni tanto porta via il fiasco a tutti: in Bevuta è un osso duro.',
     foe: { name: 'Tzia Bonaria', img: 'bonaria', icon: '🧹', level: 'hard', style: 'moglie',
       quote: 'Gonario! A casa, subito! E tu, siediti: prima finiamo questa partita.',
       lines: ['Altro che vino: qui si gioca con la testa!', 'Ecco come si fa, senza bicchiere in mano.'] },
-    rules: 'drink', goal: { type: 'beat' }, goalText: 'Batti Tzia Bonaria a Bevuta: falla finire cotta prima di te', stars: [3, 5], starUnit: 'bicchieri rimasti',
+    rules: 'drink', goal: { type: 'beat' }, goalText: 'Batti Tzia Bonaria a Bevuta: falla finire cotta prima di te', stars: [4, 7], starUnit: 'bicchieri rimasti',
     intro: 'Ahi ahi… è arrivata mia moglie! Nascondi il bicchiere e battila tu, che io non ho il coraggio… hic!' },
   { id: 'sartiglia', place: 'Sa Sartiglia', icon: '⭐',
     desc: 'Alla giostra si corre verso la stella. Su Componidori rischia tutto per scale e Yatzy. Si gioca con i dadi Arcobaleno.',
@@ -976,9 +976,13 @@ function startTurn(first = false) {
   G.rollsLeft = G.rollsTotal = G.maxRolls;
   G.hasRolled = false;
   G.sel = null;
+  G.insultUsed = false; G.knockWindow = false;
   if (G.adv) G.adv.armed = null;
-  render();
   const p = curP();
+  let nervous = false;
+  if (p.nervous) { p.nervous = false; nervous = true; G.rollsLeft = G.rollsTotal = Math.max(1, G.maxRolls - 1); }
+  render();
+  if (nervous) { say(`${p.name} è ancora nervoso per l'insulto: solo ${G.rollsLeft} lanci!`); mood('smirk', 2000); if (p.cpu) cpuTurn(); return; }
   if (p.cpu) {
     say(p.name === 'Tziu Gonario' ? line('myTurn') : line('foeTurn', { n: p.name }));
     mood('think', 2500);
@@ -1229,8 +1233,20 @@ async function humanRoll() {
   }
   wobbleCup(false);
   if (G.online) netSend({ t: 'roll', held: G.held, ...preset });   // valori decisi qui, uguali per tutti
+  const snap = { dice: [...G.dice], colors: [...G.colors], had: G.hasRolled };
   await doRoll(preset);
   if (note) { say(note); mood('smirk', 2000); }
+  if (pubOk() && G.hasRolled && !G.bet) {
+    busy = true;
+    await sleep(T(700));
+    const by = cpuMaybeKnock();
+    if (by) {
+      await sleep(T(500));
+      G.dice = snap.dice; G.colors = snap.colors; G.hasRolled = snap.had; G.rollsLeft++;
+    }
+    busy = false;
+    render();
+  }
 }
 
 async function dieClick(i) {
@@ -1475,9 +1491,31 @@ async function cpuTurn() {
   if (G.drink) p._oppDrunk = battleTarget(p).drunk;
   render();
   await sleep(T(900));
+  if (pubOk() && !G.cpuPubDone?.[G.round + ':' + G.cur]) {
+    (G.cpuPubDone ||= {})[G.round + ':' + G.cur] = true;
+    const opp = battleTarget(p);
+    if (!p.brawlUsed && dlv(p) >= 2 && opp && !opp.cpu && Math.random() < 0.3) {
+      say(`${p.name}: «Ajò, fuori!» Vuole fare rissa!`); mood('wow', 1500);
+      await sleep(T(1400));
+      await brawl(p);
+      if (afterPubEvent()) return;
+      busy = true; render();
+      await sleep(T(600));
+    } else if (opp && !opp.cpu && Math.random() < 0.22) {
+      say(quote(p.name, pick(INSULTS)));
+      if (Math.random() < 0.3) { opp.nervous = true; setTimeout(() => say(`Ti sei innervosito: al prossimo turno avrai un lancio in meno!`), 1600); }
+      await sleep(T(1800));
+    }
+  }
   while (G.rollsLeft > 0) {
+    const snap = { dice: [...G.dice], colors: [...G.colors], had: G.hasRolled };
     await doRoll();
     busy = true; render();
+    if (await knockWindowAfterCpuRoll(p)) {
+      G.dice = snap.dice; G.colors = snap.colors; G.hasRolled = snap.had; G.rollsLeft++;
+      render(); await sleep(T(900));
+      continue;
+    }
     if (G.rollsLeft === 0) break;
     await sleep(T(650));
     let held;
@@ -2091,6 +2129,7 @@ function render() {
   const gb = $('#btnGiro');
   gb.hidden = !G.drink || !isMe(p) || !!p.giroUsed || !!p.out;
   gb.disabled = !canAct;
+  pubRender(p, canAct);
   document.body.classList.toggle('tavern', !!G.drink && $('#game').classList.contains('active'));
   document.body.style.setProperty('--dim', G.drink ? (dlv(p) * 0.09).toFixed(2) : '0');
   const tp = $('.mentor [data-mentor]'), ta = tp.querySelector('.turn-ava');
@@ -3064,6 +3103,243 @@ function initTour() {
   }
 }
 
+/* ───────────── Bevuta: l'osteria (insulti, dadi buttati giù, rissa) ─────────────
+   Solo sullo stesso telefono (non online, non nei tornei). */
+const INSULTS = [
+  'Tontu che pedra!|Scemo come una pietra!', 'Ballalloi!|Babbeo!', 'Bae a ti corcare!|Vai a dormire!',
+  'Bae in malora!|Vai in malora!', 'Raju ti falet!|Ti cada un fulmine!', 'Ite cazzu de tiru!|Che c… di tiro!',
+  "Cara 'e culu!|Faccia da culo!", "Fizu 'e bagassa!|Figlio di p…!",
+];
+const KNOCK_EVERY = 3;                       // "Butta i dadi": una volta ogni 3 turni
+const pubOk = () => !!(G?.drink && !G.online && !G.tour);
+const humansIn = () => G.players.filter(q => !q.cpu && !q.out);
+const canKnock = q => !!q && !q.out && q.drunk < GLASSES - 1 && (q.knockAt == null || G.round - q.knockAt >= KNOCK_EVERY);
+const quote = (who, ins) => { const [sd, it] = ins.split('|'); return `${who}: «${sd}»|${it}`; };
+let knockResolve = null;
+const sfx = (f, ...a) => { try { Sound[f]?.(...a); } catch {} };
+// ritratto di chi partecipa alla rissa
+const pubFace = q => q.ava || (q.img ? `img/rivali/${q.img}.webp` : q.name === 'Tziu Gonario' ? 'img/gonario/happy.webp' : null);
+
+function pubRender(p, canAct) {
+  const bar = $('#pubBar');
+  const mine = pubOk() && isMe(p) && !p.out;
+  bar.hidden = !pubOk() || G.over || (!mine && !G.knockWindow);
+  $('#btnInsult').hidden = !mine || !!G.insultUsed;
+  $('#btnInsult').disabled = !canAct;
+  const opp = mine ? battleTarget(p) : null;
+  $('#btnBrawl').hidden = !mine || !!p.brawlUsed || dlv(p) < 2 || !opp || opp === p;
+  $('#btnBrawl').disabled = !canAct;
+  $('#btnKnock').hidden = !G.knockWindow;
+  if (!mine || G.insultUsed) $('#insultMenu').hidden = true;
+}
+
+function openInsults() {
+  const m = $('#insultMenu');
+  if (!m.hidden) { m.hidden = true; return; }
+  m.innerHTML = INSULTS.map((t, i) => { const [sd, it] = t.split('|'); return `<button class="insult" data-i="${i}"><b>${esc(sd)}</b><small>${esc(it)}</small></button>`; }).join('');
+  m.hidden = false;
+}
+function doInsult(i) {
+  const p = curP();
+  if (!pubOk() || busy || !isMe(p) || G.insultUsed) return;
+  const t = battleTarget(p);
+  if (!t || t === p) return;
+  G.insultUsed = true;
+  $('#insultMenu').hidden = true;
+  say(quote(p.name, INSULTS[i]));
+  sfx('knock'); haptic(20);
+  if (Math.random() < 0.35) {
+    t.nervous = true;
+    setTimeout(() => { say(`${t.name} si innervosisce: al prossimo turno avrà un lancio in meno!`); mood('wow', 2000); }, 1800);
+  } else if (t.cpu) {
+    setTimeout(() => { say(quote(t.name, pick(INSULTS))); mood('smirk', 2000); }, 1800);
+  }
+  render();
+}
+
+// Dopo un tiro: chi sta guardando può buttare giù i dadi. Restituisce true se il tiro va rifatto.
+async function knockWindowAfterCpuRoll(cpu) {
+  const h = humansIn().find(canKnock);
+  if (!pubOk() || !h || G.rollsLeft < 0) return false;
+  G.knockWindow = true;
+  G.knocker = G.players.indexOf(h);
+  render();
+  const clicked = await new Promise(res => { knockResolve = res; setTimeout(() => res(false), T(2200)); });
+  knockResolve = null;
+  G.knockWindow = false;
+  render();
+  if (!clicked) return false;
+  h.knockAt = G.round;
+  return knockOutcome(h, cpu);
+}
+function knockOutcome(who, victim) {
+  if (Math.random() < 1 / 3) {          // ti hanno visto: bevi tu e il tiro resta buono
+    who.drunk = Math.min(GLASSES - 1, who.drunk + 1); (who.drinks ||= []).push('vino');
+    drinkFx(G.players.indexOf(who), 1, 'vino');
+    say(`${victim.name} ha visto tutto! ${who.name} beve un bicchiere e il tiro resta buono.`);
+    mood('smirk', 2000);
+    return false;
+  }
+  knockFx();
+  say(`${who.name} butta giù i dadi dal tavolo! ${victim.name} deve rifare il tiro.`);
+  mood('wow', 2000);
+  return true;
+}
+function knockFx() {
+  sfx('rattle'); haptic([20, 30, 60]);
+  const tray = $('#tray');
+  tray.classList.remove('knocked'); void tray.offsetWidth; tray.classList.add('knocked');
+  setTimeout(() => tray.classList.remove('knocked'), 900);
+}
+// Il computer, a volte, butta giù i dadi a te
+function cpuMaybeKnock() {
+  if (!pubOk()) return null;
+  const me = curP();
+  const cpu = G.players.find(q => q.cpu && canKnock(q));
+  if (!cpu || Math.random() > 0.18) return null;
+  cpu.knockAt = G.round;
+  return knockOutcome(cpu, me) ? cpu : null;
+}
+
+/* Rissa: Tziu Gonario lancia la moneta (coltello o s'istrumpa), poi un minigioco di tempismo */
+const BRAWL = {
+  coltello: { icon: '🔪', title: 'Coltello!', intro: 'Fuori sa resolza! Chi colpisce meglio stocca l\'altro.', act: 'Colpisci!', win: (w, l) => `${w} ha stoccato ${l}!` },
+  istrumpa: { icon: '🤼', title: "S'istrumpa!", intro: 'Vi afferrate per le spalle: chi butta a terra l\'altro vince.', act: 'Spingi!', win: (w, l) => `${w} ha buttato a terra ${l}!` },
+};
+const brawlSkill = q => Math.max(0.2, ({ easy: 0.42, normal: 0.56, hard: 0.68 }[q.level || G.level] || 0.55) - dlv(q) * 0.04);
+
+async function coinToss() {
+  const coin = $('#brawlCoin'), kind = Math.random() < 0.5 ? 'coltello' : 'istrumpa';
+  const end = (kind === 'coltello' ? 1800 : 1980);
+  sfx('click');
+  if (reducedMotion) { coin.style.transform = `rotateY(${end}deg)`; await sleep(300); return kind; }
+  const a = coin.animate([
+    { transform: 'translateY(0) rotateY(0deg) scale(1)' },
+    { transform: `translateY(-150px) rotateY(${end / 2}deg) scale(1.25)`, offset: 0.5 },
+    { transform: `translateY(0) rotateY(${end}deg) scale(1)` },
+  ], { duration: 1700, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'forwards' });
+  await a.finished.catch(() => {});
+  sfx('score', true); haptic(30);
+  return kind;
+}
+
+// Minigioco: ferma la lancetta nella zona chiara, 3 volte. Restituisce i colpi riusciti.
+function brawlRound(q, r) {
+  return new Promise(res => {
+    const meter = $('#brawlMeter'), zone = $('#brawlZone'), needle = $('#brawlNeedle'), btn = $('#btnBrawlHit');
+    const w = Math.max(0.12, 0.26 - dlv(q) * 0.025 - r * 0.03), c = 0.2 + Math.random() * 0.6;
+    zone.style.left = `${Math.round((c - w / 2) * 100)}%`; zone.style.width = `${Math.round(w * 100)}%`;
+    const speed = (2.1 + r * 0.8) * (1 + dlv(q) * 0.08), wob = dlv(q) * 0.012;
+    let x = 0, raf = 0, done = false;
+    const t0 = performance.now();
+    const frame = now => {
+      const t = (now - t0) / 1000;
+      x = (Math.sin(t * speed) + 1) / 2 + Math.sin(t * 13) * wob;
+      needle.style.left = `${Math.round(Math.min(1, Math.max(0, x)) * 1000) / 10}%`;
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    const finish = hit => {
+      if (done) return; done = true;
+      cancelAnimationFrame(raf); btn.onclick = null; clearTimeout(to);
+      meter.classList.add(hit ? 'hit' : 'miss'); setTimeout(() => meter.classList.remove('hit', 'miss'), 500);
+      hit ? sfx('hit', 20) : sfx('zero'); haptic(hit ? [20, 20, 40] : 15);
+      setTimeout(() => res(hit), 550);
+    };
+    btn.onclick = () => finish(Math.abs(x - c) <= w / 2);
+    const to = setTimeout(() => finish(false), 4500);
+  });
+}
+async function brawlTurn(q, kind) {
+  const marks = $('#brawlMarks');
+  marks.innerHTML = '';
+  let hits = 0;
+  if (q.cpu) {
+    $('#brawlGame').hidden = true;
+    $('#brawlText').textContent = `${q.name} prova ${kind === 'coltello' ? 'i suoi colpi' : 'a spingere'}…`;
+    for (let r = 0; r < 3; r++) {
+      await sleep(T(650));
+      const hit = Math.random() < brawlSkill(q);
+      hits += hit; marks.insertAdjacentHTML('beforeend', `<i class="${hit ? 'ok' : 'ko'}">${hit ? '✓' : '✗'}</i>`);
+      hit ? sfx('hit', 15) : sfx('zero');
+    }
+    await sleep(T(700));
+    return hits;
+  }
+  $('#brawlText').textContent = `Tocca a ${q.name}: ferma la lancetta nella zona chiara, 3 volte!`;
+  $('#btnBrawlHit').textContent = BRAWL[kind].act;
+  $('#brawlGame').hidden = false;
+  for (let r = 0; r < 3; r++) {
+    const hit = await brawlRound(q, r);
+    hits += hit; marks.insertAdjacentHTML('beforeend', `<i class="${hit ? 'ok' : 'ko'}">${hit ? '✓' : '✗'}</i>`);
+  }
+  $('#brawlGame').hidden = true;
+  await sleep(T(400));
+  return hits;
+}
+async function brawl(a) {
+  const b = battleTarget(a);
+  if (!pubOk() || !b || b === a || a.brawlUsed) return;
+  a.brawlUsed = true;
+  busy = true; render();
+  const ov = $('#brawlOverlay'), coin = $('#brawlCoin');
+  coin.getAnimations?.().forEach(x => x.cancel()); coin.style.transform = '';
+  $('#brawlTitle').textContent = 'Rissa!';
+  $('#brawlText').textContent = `${a.name} e ${b.name} si alzano dal tavolo… Tziu Gonario lancia la moneta!`;
+  $('#brawlMarks').innerHTML = ''; $('#brawlGame').hidden = true; $('#btnBrawlOk').hidden = true;
+  $('#brawlVs').innerHTML = [a, b].map(q => `<span>${pubFace(q) ? avatarHTML(pubFace(q)) : q.icon || '🙂'}<b>${esc(q.name)}</b></span>`).join('<i>VS</i>');
+  ov.hidden = false;
+  await sleep(T(900));
+  const kind = await coinToss();
+  const K = BRAWL[kind];
+  $('#brawlTitle').textContent = `${K.icon} ${K.title}`;
+  $('#brawlText').textContent = K.intro;
+  await sleep(T(1600));
+  const ha = await brawlTurn(a, kind);
+  $('#brawlText').textContent = `${a.name}: ${ha} colpi su 3.`;
+  await sleep(T(900));
+  const hb = await brawlTurn(b, kind);
+  let text;
+  if (ha === hb) text = `${ha} a ${hb}: pari! Tziu Gonario vi separa e vi rimette a sedere.`;
+  else {
+    const [w, l] = ha > hb ? [a, b] : [b, a];
+    const take = Math.min(3, GLASSES - l.drunk), back = Math.min(2, w.drunk);
+    l.drunk += take; (l.drinks ||= []); for (let k = 0; k < take; k++) l.drinks.push('vino');
+    w.drunk -= back; (w.drinks ||= []).length = w.drunk;
+    if (l.drunk >= GLASSES) l.out = true;
+    drinkFx(G.players.indexOf(l), take, 'vino');
+    text = `${K.win(w.name, l.name)} ${l.name} beve ${take === 1 ? 'un bicchiere' : `${take} bicchieri`} per lo spavento${back ? `, ${w.name} ne smaltisce ${back === 1 ? 'uno' : back}` : ''}.${l.out ? ` ${l.name} è cottu!` : ''}`;
+    FX.confetti?.();
+  }
+  $('#brawlTitle').textContent = `${K.icon} ${ha} – ${hb}`;
+  $('#brawlText').textContent = text;
+  $('#btnBrawlOk').hidden = false;
+  await new Promise(res => { $('#btnBrawlOk').onclick = res; });
+  ov.hidden = true;
+  busy = false;
+  say(text);
+  save();
+  render();
+}
+async function humanBrawl() {
+  const p = curP();
+  if (!pubOk() || busy || !isMe(p) || p.brawlUsed || dlv(p) < 2) return;
+  await brawl(p);
+  afterPubEvent();
+}
+// Dopo rissa o insulti: qualcuno è cottu? la partita finisce o il turno passa
+function afterPubEvent() {
+  if (alive().length <= 1) { busy = true; render(); setTimeout(() => { busy = false; endGame(); }, 900); return true; }
+  if (curP().out) { busy = false; G.sel = null; nextTurn(); if (G.round > G.rounds) { render(); endGame(); return true; } startTurn(); return true; }
+  return false;
+}
+function initPub() {
+  $('#btnInsult').addEventListener('click', openInsults);
+  $('#insultMenu').addEventListener('click', e => { const b = e.target.closest('.insult'); if (b) doInsult(Number(b.dataset.i)); });
+  $('#btnKnock').addEventListener('click', () => { if (knockResolve) knockResolve(true); });
+  $('#btnBrawl').addEventListener('click', humanBrawl);
+}
+
 /* ───────────── Scarica l'app ─────────────
    Si vede solo nel browser (non nell'app installata né dentro itch). */
 const PLAY_URL = ''; // quando l'app è pubblica: 'https://play.google.com/store/apps/details?id=com.murrudev.yatzy'
@@ -3256,7 +3532,7 @@ function init() {
   initSeg('segRules', v => {
     $('#rulesDesc').textContent = {
       rainbow: 'Ogni dado ha un colore: rubino, smeraldo o zaffiro. Due caselle in più: Monocolore (40) e Full di colori (20). 15 turni.',
-      drink: 'Dadi colorati e 7 bicchieri a testa. Ogni combinazione fa bere all\'avversario una bevanda sarda: Ichnusa, vino nieddu, mirto, Vermentino, Cannonau e, per lo Yatzy, filu \'e ferru. La parte alta fa smaltire con pane carasau, culurgiones, casu marzu e salsiccia. Una volta puoi offrire un giro a tutti. Chi finisce i bicchieri è cottu!',
+      drink: 'Dadi colorati e 10 bicchieri a testa. Ogni combinazione fa bere all\'avversario una bevanda sarda: Ichnusa, vino nieddu, mirto, Vermentino, Cannonau e, per lo Yatzy, filu \'e ferru. La parte alta fa smaltire con pane carasau, culurgiones, casu marzu e salsiccia. Una volta puoi offrire un giro a tutti. Contro il computer puoi anche insultare, buttare giù i dadi all\'avversario e, da brillo, attaccare rissa. Chi finisce i bicchieri è cottu!',
       battle: 'Si parte da 150 punti vita. La parte alta cura te, la parte bassa attacca l\'avversario. Vince chi lo manda a zero. Si gioca in due (da solo diventa contro Tziu Gonario).',
       iper: iperUnlocked()
         ? '10 dadi colorati e caselle nuove: Doppio Tris, Doppio Poker, Doppio Full, Scala completa, Doppia scala, Yatzy, Doppio Yatzy, IperYatzy (10 uguali, 250 punti!), Bicolore, Monocolore e Yatzy reale. Bonus a 126 punti nella parte alta. 18 turni.'
@@ -3333,6 +3609,7 @@ function init() {
   });
 
   initInstall();
+  initPub();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -191,9 +191,10 @@
     <h3>Variante Battaglia</h3>
     <p>Due giocatori, <b>150 punti vita</b> ciascuno. Le caselle della <b>parte alta curano</b> te (fino a 150), quelle della <b>parte bassa attaccano</b>: tolgono all'avversario tanti punti vita quanto il punteggio. Arrivare a 63 nella parte alta dà una cura di 35, e ogni Yatzy extra toglie 50 punti all'avversario. Vince chi manda l'altro a zero; se finiscono le caselle, vince chi ha più punti vita.</p>
     <h3>Variante Bevuta</h3>
-    <p>Si gioca con i dadi colorati e ognuno ha davanti <b>5 bicchieri</b>. Con la parte bassa fai bere chi ne ha bevuti meno, e ogni combinazione ha la sua bevanda: 🍺 <b>Ichnusa</b> per Tris e Poker, 🍷 <b>vino nieddu</b> per Full e Scale (e il tavolo gli gira al turno dopo), 🫐 <b>mirto</b> per la Chance da 25 in su, 🥂 <b>Vermentino</b> per il Full colori, 🍷 <b>Cannonau</b> per il Monocolore (due bicchieri) e 🥃 <b>filu 'e ferru</b> per lo Yatzy: due bicchieri e vista doppia subito.</p>
+    <p>Si gioca con i dadi colorati e ognuno ha davanti <b>10 bicchieri</b>. Con la parte bassa fai bere chi ne ha bevuti meno, e ogni combinazione ha la sua bevanda: 🍺 <b>Ichnusa</b> per Tris e Poker, 🍷 <b>vino nieddu</b> per Full e Scale (e il tavolo gli gira al turno dopo), 🫐 <b>mirto</b> per la Chance da 25 in su, 🥂 <b>Vermentino</b> per il Full colori, 🍷 <b>Cannonau</b> per il Monocolore (due bicchieri) e 🥃 <b>filu 'e ferru</b> per lo Yatzy: due bicchieri e vista doppia subito.</p>
     <p>Con la parte alta mangi e smaltisci: con 3 dadi uguali <b>pane carasau</b> (un bicchiere), con 4 <b>culurgiones</b> (due), con 5 <b>casu marzu</b> (tre, ma a volte ti senti male e salti il turno). Il bonus vale la <b>salsiccia sarda</b> (due). Una volta per partita puoi dire <b>"Offro io!"</b> e pagare un giro di Ichnusa a tutti, te compreso. Ai turni 4, 8 e 12 Tziu Gonario offre un brindisi a tutti.</p>
-    <p>Più sei brillo, più la vista si appanna, i dadi tremano, vedi doppio (compaiono dadi fantasma!) e la mano scivola. Da due bicchieri in su il bossolo ondeggia: lancia quando è al centro, se no un dado cade dal tavolo e conta 1. Chi finisce i 5 bicchieri è <b>cottu</b> ed è fuori; vince l'ultimo in piedi o, a fine turni, chi ha bevuto meno.</p>
+    <p>Più sei brillo, più la vista si appanna, i dadi tremano, vedi doppio (compaiono dadi fantasma!) e la mano scivola. Da due bicchieri in su il bossolo ondeggia: lancia quando è al centro, se no un dado cade dal tavolo e conta 1. Chi finisce i 10 bicchieri è <b>cottu</b> ed è fuori; vince l'ultimo in piedi o, a fine turni, chi ha bevuto meno.</p>
+    <p><b>L'osteria</b> (contro il computer o con gli amici sullo stesso telefono): una volta per turno puoi <b>insultare</b> l'avversario con un'espressione sarda, e a volte si innervosisce e al turno dopo ha un lancio in meno. Subito dopo un tiro dell'avversario puoi <b>buttargli giù i dadi</b> (una volta ogni 3 turni): deve rifare il tiro, ma se ti vede bevi tu. Quando sei brillo puoi attaccare <b>rissa</b>, una volta per partita: Tziu Gonario lancia la moneta, coltello o s'istrumpa, e chi ferma meglio la lancetta vince. Chi perde beve 3 bicchieri, chi vince ne smaltisce 2. Occhio: il computer fa lo stesso con te!</p>
     <h3>IperYatzy</h3>
     <p>Si sblocca finendo l'Avventura. Si gioca con 10 dadi colorati e 18 turni. Parte alta come sempre, ma il bonus arriva a 126 punti e vale +70. Parte bassa: Doppio Tris e Doppio Poker (somma dei dadi usati), Doppio Full (60), Scala completa 1-6 (40), Doppia scala (70), Yatzy (5 uguali, 50), Doppio Yatzy (100), IperYatzy (10 uguali, 250) e Chance. Caselle dei colori: Bicolore (40), Monocolore con almeno 7 dadi (50) e Yatzy reale, 5 uguali dello stesso colore (75).</p>
     <h3>Yatzy extra</h3>
@@ -230,6 +231,12 @@
         </div>
         <button class="btn charm" id="btnCharm" hidden></button>
         <button class="btn giro" id="btnGiro" hidden>🍺 Offro io! (un giro per tutti)</button>
+        <div class="pub" id="pubBar" hidden>
+          <button class="btn pub-btn" id="btnInsult">🗯️ Insulta</button>
+          <button class="btn pub-btn knock" id="btnKnock" hidden>🎲 Butta i dadi!</button>
+          <button class="btn pub-btn brawl" id="btnBrawl" hidden>🔪🤼 Rissa!</button>
+        </div>
+        <div class="insults" id="insultMenu" hidden></div>
         <div class="emotes" id="emotes" hidden></div>
       </div>
       <div class="board" id="board"></div>
@@ -347,6 +354,24 @@
     <h2>Scarica l'app</h2>
     <p id="installHow" class="install-how"></p>
     <button class="btn primary wide" id="btnInstallOk">Ho capito</button>
+  </div>
+</div>
+
+<div id="brawlOverlay" class="overlay brawl-overlay" hidden>
+  <div class="panel brawl">
+    <div class="brawl-stage">
+      <img class="brawl-tziu" src="img/gonario/smirk.webp" alt="Tziu Gonario" draggable="false">
+      <div class="coin" id="brawlCoin"><span class="coin-face front">🔪</span><span class="coin-face back">🤼</span></div>
+    </div>
+    <div class="brawl-vs" id="brawlVs"></div>
+    <h2 id="brawlTitle">Rissa!</h2>
+    <p id="brawlText" class="brawl-text"></p>
+    <div class="brawl-marks" id="brawlMarks"></div>
+    <div class="brawl-game" id="brawlGame" hidden>
+      <div class="brawl-meter" id="brawlMeter"><i class="zone" id="brawlZone"></i><i class="needle" id="brawlNeedle"></i></div>
+      <button class="btn primary wide" id="btnBrawlHit">Colpisci!</button>
+    </div>
+    <button class="btn primary wide" id="btnBrawlOk" hidden>Torna al tavolo</button>
   </div>
 </div>
 
