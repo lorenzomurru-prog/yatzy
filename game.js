@@ -3129,6 +3129,7 @@ function pubRender(p, canAct) {
   const opp = mine ? battleTarget(p) : null;
   $('#btnBrawl').hidden = !mine || !!p.brawlUsed || dlv(p) < 2 || !opp || opp === p;
   $('#btnBrawl').disabled = !canAct;
+  if (G.drink && dlv(p) >= 2) loadBrawlClips();
   $('#btnKnock').hidden = !G.knockWindow;
   if (!mine || G.insultUsed) $('#insultMenu').hidden = true;
 }
@@ -3233,6 +3234,25 @@ function tziuPose(kind) {
   $('.panel.brawl').classList.toggle('armed', kind === 'leppa' || kind === 'istrumpa');
   if (kind !== 'idle' && !reducedMotion) img.animate([{ transform: 'scale(.6) translateY(30px)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: .7 }, { transform: 'scale(1)' }], { duration: 450, easing: 'ease-out' });
 }
+// Clip animate dell'arma (5 s): si gioca all'uscita dell'arma e quando Tziu vince. hits = istanti dei colpi verso lo schermo
+const TZIU_CLIP = { leppa: { key: 'r-leppa', hits: [1700, 2900] }, istrumpa: { key: 'r-istrumpa', hits: [3100] } };
+const loadBrawlClips = () => { loadClip('r-leppa', `${G_DIR}clip-leppa.webp`); loadClip('r-istrumpa', `${G_DIR}clip-istrumpa.webp`); };
+async function tziuClip(kind) {
+  const C = TZIU_CLIP[kind], blob = C && clips[C.key], img = $('.brawl-tziu');
+  if (!blob || reducedMotion || OPTS.fast) return false;
+  if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+  img.dataset.url = URL.createObjectURL(blob);
+  img.getAnimations?.().forEach(x => x.cancel());
+  img.classList.add('clip'); img.src = img.dataset.url;
+  C.hits.forEach(t => setTimeout(() => {
+    brawlFx(kind === 'leppa' ? 'slash' : 'grab', 600);
+    $('.panel.brawl').animate([{ transform: 'none' }, { transform: 'translate(-8px,4px)' }, { transform: 'translate(7px,-5px)' }, { transform: 'none' }], { duration: 300 });
+    sfx('hit', 20); haptic([30, 20, 40]);
+  }, t));
+  await sleep(5000);
+  img.classList.remove('clip'); img.src = TZIU_STAGE[kind];
+  return true;
+}
 function brawlFx(cls, ms) {
   const fx = $('#brawlFx');
   fx.className = 'brawl-fx'; void fx.offsetWidth; fx.classList.add(cls);
@@ -3328,7 +3348,7 @@ async function brawlTurn(q, kind) {
 async function runBrawl(a, b, force) {
   const coin = $('#brawlCoin');
   coin.getAnimations?.().forEach(x => x.cancel()); coin.style.transform = '';
-  tziuPose('idle');
+  tziuPose('idle'); loadBrawlClips();
   $('#brawlSetup').hidden = true; $('#brawlAgain').hidden = true;
   $('#brawlTitle').textContent = 'Rissa!';
   $('#brawlText').textContent = `${a.name} e ${b.name} si alzano dal tavolo… Tziu Gonario lancia la moneta!`;
@@ -3342,7 +3362,7 @@ async function runBrawl(a, b, force) {
   tziuPose(kind);
   $('#brawlTitle').textContent = `${K.icon} ${K.title}`;
   $('#brawlText').textContent = K.intro;
-  await sleep(T(1600));
+  if (!(await tziuClip(kind))) await sleep(T(1600));
   const ha = await brawlTurn(a, kind);
   $('#brawlText').textContent = `${a.name}: ${ha} colpi su 3.`;
   await sleep(T(900));
@@ -3354,6 +3374,7 @@ async function runBrawl(a, b, force) {
 const PRACTICE = { kind: '', drunk: 0, level: 'normal' };
 function openPractice(kind) {
   if (kind) PRACTICE.kind = kind;
+  loadBrawlClips();
   const ov = $('#brawlOverlay');
   $('#brawlCoin').getAnimations?.().forEach(x => x.cancel()); $('#brawlCoin').style.transform = '';
   tziuPose('idle');
@@ -3369,7 +3390,8 @@ function openPractice(kind) {
 async function startPractice() {
   const me = { name: (localStorage.getItem('cd.name') || 'Tu').slice(0, 14), ava: charSrc(myChar()), drunk: Math.round(PRACTICE.drunk * (GLASSES - 1) / 4) };
   const foe = { name: 'Tziu Gonario', cpu: true, level: PRACTICE.level, drunk: 0 };
-  const { ha, hb, K } = await runBrawl(me, foe, PRACTICE.kind || undefined);
+  const { ha, hb, K, kind } = await runBrawl(me, foe, PRACTICE.kind || undefined);
+  if (hb > ha) { $('#brawlTitle').textContent = `${K.icon} ${ha} – ${hb}`; $('#brawlText').textContent = 'Tziu Gonario festeggia…'; await tziuClip(kind); }
   $('#brawlTitle').textContent = `${K.icon} ${ha} – ${hb}`;
   $('#brawlText').textContent = ha === hb ? 'Pari! Tziu Gonario vi separa.' : ha > hb ? `${K.win(me.name, foe.name)} Hai vinto la rissa.` : `${K.win(foe.name, me.name)} Hai perso la rissa.`;
   $('#brawlAgain').hidden = false;
@@ -3396,7 +3418,8 @@ async function brawl(a) {
   if (!pubOk() || !b || b === a || a.brawlUsed) return;
   a.brawlUsed = true;
   busy = true; render();
-  const { ha, hb, K } = await runBrawl(a, b);
+  const { ha, hb, K, kind } = await runBrawl(a, b);
+  if (ha !== hb && (ha > hb ? a : b).cpu) { $('#brawlTitle').textContent = `${K.icon} ${ha} – ${hb}`; await tziuClip(kind); }
   let text;
   if (ha === hb) text = `${ha} a ${hb}: pari! Tziu Gonario vi separa e vi rimette a sedere.`;
   else {

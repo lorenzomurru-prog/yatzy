@@ -1190,3 +1190,4 @@ body:has(.overlay:not([hidden])) #cameo { display: none !important; }
 .brawl-fx.pow::before { content: '💫'; position: absolute; left: 50%; top: 30%; font-size: 56px; transform: translate(-50%, -50%); animation: powPop .5s ease-out forwards; }
 @keyframes powPop { from { transform: translate(-50%, -50%) scale(.2); opacity: 1; } 60% { transform: translate(-50%, -50%) scale(1.25); opacity: 1; } to { transform: translate(-50%, -50%) scale(1.4); opacity: 0; } }
 @keyframes grabFlash { from { opacity: 1; } to { opacity: 0; } }
+.panel.brawl .brawl-tziu.clip { height: 230px; margin-top: -40px; -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to right, transparent, #000 6%, #000 94%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to right, transparent, #000 6%, #000 94%, transparent); mask-composite: intersect; }
