@@ -1166,3 +1166,27 @@ body.shake-sm .game-grid { animation: shakeSm .35s ease; }
 .brawl-setup .label { margin: 10px 0 6px; }
 .brawl-setup .seg button { font-size: 13px; min-height: 38px; }
 body:has(.overlay:not([hidden])) #cameo { display: none !important; }
+
+/* ── Classifica ── */
+.trophy-btn {
+  position: absolute; z-index: 2; top: max(10px, env(safe-area-inset-top)); left: 12px;
+  width: 38px; height: 38px; border-radius: 50%; font-size: 19px; line-height: 1;
+  background: rgba(240, 166, 64, .14); border: 1px solid rgba(240, 166, 64, .45);
+}
+.trophy-btn:active { transform: scale(.94); }
+.lb-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin: 4px 0 10px; scrollbar-width: none; }
+.lb-tabs button { flex: none; padding: 8px 12px; border-radius: 99px; border: 1px solid rgba(240, 166, 64, .35); background: transparent; color: var(--muted); font: 600 14px var(--font-ui); }
+.lb-tabs button.on { background: var(--copper); color: var(--ink); border-color: var(--copper); }
+.lb-list { display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
+.lb-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; background: rgba(20, 6, 8, .35); }
+.lb-row.me { background: rgba(240, 166, 64, .2); outline: 1px solid var(--amber); }
+.lb-pos { width: 34px; text-align: center; font-weight: 800; color: var(--amber-l); }
+.lb-row .ava, .lb-noava { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; object-position: top; flex: none; display: grid; place-items: center; font-style: normal; background: rgba(0, 0, 0, .25); }
+.lb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-name small { color: var(--muted); }
+.lb-row b { font-size: 18px; color: var(--amber-l); }
+.lb-unit { font-size: 12px; color: var(--muted); width: 52px; }
+.lb-gap { text-align: center; color: var(--muted); }
+.lb-wait { text-align: center; padding: 24px 8px; }
+.lb-foot { font-size: 13px; margin-top: 14px; }
+.lb-end { margin: 6px 0 0; padding: 8px 10px; border-radius: 12px; background: rgba(240, 166, 64, .15); color: var(--amber-l); font-size: 15px; cursor: pointer; }

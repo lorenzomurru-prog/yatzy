@@ -28,7 +28,10 @@ Classiche, Arcobaleno (dadi colorati), Battaglia, Bevuta e, per chi finisce l'Av
 PERSONAGGI
 Scegli chi essere tra 12 personaggi sardi: Su Pastoreddu, Su Tenore, Su Sonadore, Sa Jana, Su Piscadore, Sa Filonzana, Sa Ballerina e altri.
 
-Gratis, senza pubblicità, senza account. Si gioca anche senza connessione, tranne la sfida online.
+CLASSIFICA MONDIALE
+Ogni mese si riparte: scala la classifica in ogni modalità e sfida tutti i giocatori.
+
+Gratis, senza pubblicità, senza account. Si gioca anche senza connessione, tranne la sfida online e la classifica.
 
 ## Grafica (cartella `play/`)
 - Icona: `icona-512.png`
@@ -41,10 +44,11 @@ Gratis, senza pubblicità, senza account. Si gioca anche senza connessione, tran
   - Linguaggio volgare: **sì, lieve**. Ci sono espressioni colorite in sardo.
   - Gioco d'azzardo simulato: **no**. Non si scommette denaro né qualcosa che lo valga; è un gioco di dadi a punti.
   - Interazione tra utenti: **sì**. Nella sfida online si vedono nome e mosse degli altri, ma non c'è chat.
-- **Sicurezza dei dati:**
-  - Il gioco non invia dati allo sviluppatore. Nome e progressi restano sul telefono.
+- **Sicurezza dei dati** (dopo l'aggiunta della classifica mondiale):
+  - Il gioco **raccoglie** dati, ma solo per la classifica: nome del profilo ("Nome" o "Altre informazioni personali"), punteggi ("Attività nell'app → Altri contenuti generati dagli utenti" o "Cronologia di gioco") e un identificativo casuale del telefono ("ID dispositivo o altri ID").
+  - Scopo: **Funzionalità dell'app**. Non condivisi con terzi, trasmessi in modo criptato (HTTPS). L'utente può chiedere la cancellazione scrivendo all'email dello sviluppatore.
   - Il gioco online passa dal servizio PeerJS solo per mettere in contatto i telefoni.
-  - Risposta probabile: "Nessun dato raccolto né condiviso". Leggi però le definizioni di Google prima di confermare.
+  - Leggi le definizioni di Google prima di confermare.
 - **Pubblicità:** No.
 - **Destinatari:** maggiori di 18 anni, oppure 16+. Con alcol e parolacce non va indicato un pubblico di bambini.
 - **App governative, finanziarie, sanitarie, notizie:** No a tutto.

@@ -1613,6 +1613,7 @@ function endGame() {
     const w = ps[totals.indexOf(top)];
     if (w.cpu && w.name === 'Tziu Gonario' && OPTS.tease) note = `Tziu Gonario: «${line('tziuWins')}»${note ? ' ' + note : ''}`;
   }
+  document.querySelectorAll('.lb-end').forEach(x => x.remove());
   $('#endTitle').textContent = title;
   $('#endScores').innerHTML = starsHtml + ps.map((p, i) =>
     `<div class="end-row ${totals[i] === top ? 'win' : ''}"><span>${p.ava ? `<i class="chip-ava">${avatarHTML(p.ava)}</i>` : ''}${esc(p.name)}</span><b>${totals[i]}${G.battle ? ' <small>PV</small>' : G.drink ? ' <small>🍷 rimasti</small>' : ''}</b></div>`).join('');
@@ -1623,7 +1624,7 @@ function endGame() {
   const bossDown = won && G.adv && stageOf().id === 'mammuthones' && clips.mammuthones;
   if (bossDown) cameo('Hai battuto il Mammuthones! Ora balla per te: a chent\'annos!', 'wow', true, 'mammuthones');
   if (won) Music.jingle();
-  setTimeout(() => { $('#endOverlay').hidden = false; if (won) FX.confetti(); }, bossDown ? CLIP_MS + 300 : 700);
+  setTimeout(() => { $('#endOverlay').hidden = false; if (won) FX.confetti(); lbAfterGame(ps, totals, top); }, bossDown ? CLIP_MS + 300 : 700);
 }
 
 /* ───────────── Mappa e briefing ───────────── */
@@ -3387,6 +3388,96 @@ function initPub() {
   $('#btnBrawl').addEventListener('click', humanBrawl);
 }
 
+/* ───────────── Classifica mondiale del mese (Supabase) ─────────────
+   Una riga per telefono, categoria e mese; il server controlla i punteggi. */
+const LB = { url: '', key: '' };          // indirizzo e chiave pubblica del progetto Supabase
+const LB_MODES = [
+  { id: 'classic',   label: 'Classica',   unit: 'punti' },
+  { id: 'rainbow',   label: 'Arcobaleno', unit: 'punti' },
+  { id: 'iper',      label: 'IperYatzy',  unit: 'punti' },
+  { id: 'drink',     label: 'Bevuta',     unit: 'vittorie' },
+  { id: 'battle',    label: 'Battaglia',  unit: 'vittorie' },
+  { id: 'adventure', label: 'Avventura',  unit: 'stelle' },
+];
+const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const lbOn = () => !!(LB.url && LB.key);
+const lbDev = () => {          // identificativo segreto del telefono, solo per la classifica
+  let d = localStorage.getItem('cd.lbdev');
+  if (!d) { d = (crypto.randomUUID?.() || Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join('')).replace(/-/g, '').slice(0, 32); localStorage.setItem('cd.lbdev', d); }
+  return d;
+};
+async function lbCall(fn, body) {
+  const r = await fetch(`${LB.url}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { apikey: LB.key, Authorization: `Bearer ${LB.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`lb ${r.status}`);
+  return r.json();
+}
+async function lbSubmit(mode, score) {
+  if (!lbOn()) return null;
+  const name = (localStorage.getItem('cd.name') || '').trim() || 'Pastore';
+  try {
+    const [res] = await lbCall('submit_score', { p_dev: lbDev(), p_name: name.slice(0, 14), p_char: myChar() || null, p_mode: mode, p_score: score });
+    return res || null;
+  } catch { return null; }
+}
+// Fine partita: cosa va in classifica (solo il giocatore di questo telefono)
+async function lbAfterGame(ps, totals, top) {
+  if (!lbOn() || !G) return;
+  const me = G.online ? ps[G.online.me] : ps.find(q => !q.cpu);
+  if (!me || me !== ps[0] && !G.online) return;                 // amici sullo stesso telefono: conta solo il primo, cioè il tuo profilo
+  const meTot = totals[ps.indexOf(me)];
+  let mode, score;
+  if (G.adv) { mode = 'adventure'; score = STAGES.reduce((n, st) => n + (loadAdv().stars[st.id] || 0), 0); }
+  else if (G.drink || G.battle) {
+    const won = ps.length > 1 && meTot === top && !totals.every(t => t === top);
+    if (!won) return;
+    mode = G.drink ? 'drink' : 'battle'; score = 1;
+  } else { mode = G.iper ? 'iper' : G.rainbow ? 'rainbow' : 'classic'; score = meTot; }
+  const res = await lbSubmit(mode, score);
+  if (!res || $('#endOverlay').hidden) return;
+  const L = LB_MODES.find(x => x.id === mode);
+  const el = document.createElement('p');
+  el.className = 'lb-end';
+  el.innerHTML = `🏆 Sei <b>${res.pos}°</b> su ${res.total} nella classifica ${esc(L.label)} di ${MESI[new Date().getMonth()]}`;
+  el.addEventListener('click', () => openRanks(mode));
+  $('#endNote').after(el);
+}
+
+let lbMode = 'classic';
+function openRanks(mode) {
+  if (mode) lbMode = mode;
+  show('ranks');
+  renderRanks();
+}
+async function renderRanks() {
+  const now = new Date();
+  $('#ranksMonth').textContent = `Classifica di ${MESI[now.getMonth()]} ${now.getFullYear()}`;
+  $('#ranksTabs').innerHTML = LB_MODES.map(m => `<button data-v="${m.id}" class="${m.id === lbMode ? 'on' : ''}">${m.label}</button>`).join('');
+  const L = LB_MODES.find(x => x.id === lbMode), list = $('#ranksList');
+  list.innerHTML = '<p class="muted lb-wait">Chiedo i punteggi a Tziu Gonario…</p>';
+  let rows;
+  try { rows = await lbCall('top_scores', { p_mode: lbMode, p_dev: lbDev() }); }
+  catch { list.innerHTML = '<p class="muted lb-wait">Non riesco a raggiungere la classifica. Controlla la connessione e riprova.</p>'; return; }
+  if (L.id !== lbMode) return;
+  if (!rows.length) { list.innerHTML = `<p class="muted lb-wait">Nessuno in classifica ${esc(L.label)} questo mese. Gioca e sarai il primo!</p>`; return; }
+  const medal = n => (n === 1 ? '🥇' : n === 2 ? '🥈' : n === 3 ? '🥉' : `${n}°`);
+  let prev = 0;
+  list.innerHTML = rows.map(r => {
+    const gap = prev && r.pos > prev + 1 && r.me ? '<div class="lb-gap">…</div>' : '';
+    prev = r.pos;
+    const src = charSrc(r.char);
+    return `${gap}<div class="lb-row${r.me ? ' me' : ''}"><span class="lb-pos">${medal(r.pos)}</span>${src ? avatarHTML(src) : '<i class="lb-noava">🐑</i>'}<span class="lb-name">${esc(r.name)}${r.me ? ' <small>(tu)</small>' : ''}</span><b>${r.score}</b><small class="lb-unit">${L.unit}</small></div>`;
+  }).join('');
+}
+function initRanks() {
+  $('#btnRanks').hidden = !lbOn();
+  $('#btnRanks').addEventListener('click', () => openRanks());
+  $('#ranksTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { lbMode = b.dataset.v; renderRanks(); } });
+}
+
 /* ───────────── Scarica l'app ─────────────
    Si vede solo nel browser (non nell'app installata né dentro itch). */
 const PLAY_URL = ''; // quando l'app è pubblica: 'https://play.google.com/store/apps/details?id=com.murrudev.yatzy'
@@ -3658,6 +3749,7 @@ function init() {
   initInstall();
   initPub();
   initPractice();
+  initRanks();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});

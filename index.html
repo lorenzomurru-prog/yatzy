@@ -16,6 +16,7 @@
 
 <!-- MENÙ -->
 <section id="menu" class="screen active">
+  <button class="trophy-btn" id="btnRanks" hidden aria-label="Classifica mondiale">🏆</button>
   <button class="install-btn" id="btnInstall" hidden>⬇︎ Scarica l'app</button>
   <div class="menu-dice" aria-hidden="true">
     <span class="die deco d1"></span><span class="die deco d2"></span><span class="die deco d3"></span>
@@ -290,6 +291,17 @@
 </section>
 
 <!-- TORNEI -->
+<section id="ranks" class="screen">
+  <div class="panel">
+    <button class="link" data-go="menu">‹ Menù</button>
+    <h2>🏆 Classifica mondiale</h2>
+    <p class="muted" id="ranksMonth"></p>
+    <div class="lb-tabs" id="ranksTabs"></div>
+    <div class="lb-list" id="ranksList"></div>
+    <p class="muted lb-foot">Ogni mese si riparte da zero. Classica, Arcobaleno e IperYatzy: il tuo miglior punteggio del mese. Bevuta e Battaglia: le partite vinte. Avventura: le stelle conquistate. Compari con il nome e il personaggio del tuo profilo.</p>
+  </div>
+</section>
+
 <section id="tour" class="screen">
   <div class="panel">
     <button class="link" data-go="menu">‹ Menù</button>
