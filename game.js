@@ -2166,6 +2166,7 @@ const myName = () => ($('#onName').value.trim() || localStorage.getItem('cd.name
 // Su itch.io il gioco gira in un riquadro su un altro indirizzo: i link condivisi puntano sempre al sito.
 const SITE = 'https://lorenzomurru-prog.github.io/yatzy/';
 const baseUrl = () => (/(^|\.)itch\.(zone|io)$|hwcdn\.net$/.test(location.hostname) ? SITE : `${location.origin}${location.pathname}`);
+const JOIN_TRIES = 3, JOIN_WAIT = 10000;
 const roomLink = code => `${baseUrl()}?stanza=${code}`;
 const gameRunning = () => !!(G?.online && !G.online.over && $('#game').classList.contains('active'));
 
@@ -2217,6 +2218,13 @@ function netSend(msg, except = null) {
   if (NET.role === 'host') NET.guests.forEach(g => { if (g.open && g !== except) { try { g.conn.send(msg); } catch {} } });
   else if (NET.host && NET.open) { try { NET.host.send(msg); } catch {} }
 }
+
+// Torno sul gioco (es. dopo aver mandato il codice su WhatsApp): se la stanza ha perso il server, la ricollego
+document.addEventListener('visibilitychange', () => {
+  const p = NET.peer;
+  if (document.visibilityState !== 'visible' || !p || p.destroyed) return;
+  if (p.disconnected) { try { p.reconnect(); } catch {} }
+});
 
 /* ── Creare la stanza ── */
 
@@ -2376,14 +2384,33 @@ async function joinRoom(raw) {
   NET.role = 'guest';
   NET.code = code;
   const peer = NET.peer = new window.Peer();
-  peer.on('open', () => {
+  // Chi ha creato la stanza può avere il gioco in sottofondo per qualche secondo: riprovo da solo per ~30 s
+  NET.tries = 0;
+  const attempt = () => {
+    if (NET.peer !== peer || NET.open) return;
+    NET.tries++;
+    if (NET.tries > 1) netStatus(`Mi collego alla stanza ${code}… (tentativo ${NET.tries} di ${JOIN_TRIES})`, 'wait');
+    const old = NET.host; NET.host = null;
+    try { old?.close(); } catch {}
     connectToHost(false);
+    clearTimeout(NET.waitTimer);
     NET.waitTimer = setTimeout(() => {
-      if (!NET.open) netStatus('Non riesco a collegarmi. Controllate il codice, oppure provate col Wi-Fi: su alcune reti mobili il collegamento diretto non passa.', 'err');
-    }, 15000);
-  });
+      if (NET.peer !== peer || NET.open) return;
+      if (NET.tries < JOIN_TRIES) return attempt();
+      netStatus(NET.lastErr === 'peer-unavailable'
+        ? 'Stanza non trovata. Controlla il codice, e chiedi a chi l\'ha creata di tenere aperto il gioco.'
+        : 'Non riesco a collegarmi. Chi ha creato la stanza deve tenere aperto il gioco; se è già così, provate col Wi-Fi: su alcune reti mobili il collegamento diretto non passa.', 'err');
+    }, JOIN_WAIT);
+  };
+  peer.on('open', () => { NET.lastErr = null; attempt(); });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch {} });
-  peer.on('error', err => { if (!NET.reconnecting) netStatus(netErrText(err), 'err'); });
+  peer.on('error', err => {
+    if (NET.reconnecting) return;
+    NET.lastErr = err?.type;
+    // stanza non (ancora) raggiungibile: aspetto il prossimo tentativo invece di arrendermi
+    if (err?.type === 'peer-unavailable' && !NET.open) return;
+    netStatus(netErrText(err), 'err');
+  });
 }
 
 function connectToHost(rejoin) {
