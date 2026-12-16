@@ -1129,6 +1129,8 @@ function resolveBet() {
 }
 
 async function doRoll(preset) {
+  G.prevRoll = { dice: [...G.dice], colors: [...G.colors], had: G.hasRolled };
+  G.rollSeq = (G.rollSeq || 0) + 1;
   await rollDice(G.dice.map((_, i) => i).filter(i => !G.held[i]), preset);
   G.rollsLeft--;
   G.hasRolled = true;
@@ -1239,7 +1241,11 @@ async function humanRoll() {
   const snap = { dice: [...G.dice], colors: [...G.colors], had: G.hasRolled };
   await doRoll(preset);
   if (note) { say(note); mood('smirk', 2000); }
-  if (pubOk() && G.hasRolled && !G.bet) {
+  if (G.online && pubOk() && G.players.some((q, j) => j !== G.cur && canKnock(q))) {
+    busy = true; render();
+    await sleep(1500);
+    busy = false; render();
+  } else if (pubOk() && G.hasRolled && !G.bet) {
     busy = true;
     await sleep(T(700));
     const by = cpuMaybeKnock();
@@ -2222,7 +2228,7 @@ const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;'
 const PEER_PREFIX = 'yatzy-tziugonario-';
 const PEERJS_URL = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
 const MAX_ONLINE = 4;
-const RELAY = new Set(['roll', 'hold', 'sel', 'commit', 'snap', 'emote', 'giro']);
+const RELAY = new Set(['roll', 'hold', 'sel', 'commit', 'snap', 'emote', 'giro', 'insult', 'knockReq', 'knock', 'brawl', 'brawlRes']);
 const NET = { peer: null, role: null, code: null, host: null, open: false, guests: [], active: [], lobby: [], queue: Promise.resolve(), waitTimer: null };
 const EMOTES = ['Ajò!|Dai!', 'Mischinu!|Poverino!', 'Eja!|Sì!', 'Ma bae!|Ma va\'!', 'Ses prus lentu de una tostoine.|Sei più lento di una tartaruga.', 'A chent\'annos!|Cent\'anni!'];
 
@@ -2566,7 +2572,7 @@ function startOnline(rules, names, me, chars = []) {
 }
 
 function snapshot() {
-  return { players: G.players.map(q => ({ scores: q.scores, extra: q.extra, hp: q.hp, out: !!q.out, drunk: q.drunk || 0, drinks: q.drinks || [], tempFx: q.tempFx || 0, skip: !!q.skip, giroUsed: !!q.giroUsed })), cur: G.cur, round: G.round };
+  return { players: G.players.map(q => ({ scores: q.scores, extra: q.extra, hp: q.hp, out: !!q.out, drunk: q.drunk || 0, drinks: q.drinks || [], tempFx: q.tempFx || 0, skip: !!q.skip, giroUsed: !!q.giroUsed, nervous: !!q.nervous, knockAt: q.knockAt ?? null, brawlUsed: !!q.brawlUsed })), cur: G.cur, round: G.round };
 }
 
 async function applyAction(msg) {
@@ -2575,6 +2581,24 @@ async function applyAction(msg) {
     case 'roll':
       G.held = msg.held;
       await doRoll({ dice: msg.dice, colors: msg.colors });
+      onlineKnockWindow();
+      break;
+    case 'insult':
+      applyInsult(msg);
+      break;
+    case 'knockReq':
+      if (isMe(curP())) handleKnockReq(msg);
+      break;
+    case 'knock':
+      applyKnock(msg);
+      break;
+    case 'brawl': {
+      const a = G.players[msg.a];
+      if (a && !a.brawlUsed) brawl(a, msg);          // non aspetto: i colpi degli altri arrivano dopo
+      break;
+    }
+    case 'brawlRes':
+      gotBrawlRes(msg);
       break;
     case 'hold':
       G.held = msg.held;
@@ -3107,14 +3131,14 @@ function initTour() {
 }
 
 /* ───────────── Bevuta: l'osteria (insulti, dadi buttati giù, rissa) ─────────────
-   Solo sullo stesso telefono (non online, non nei tornei). */
+   Contro il computer, con gli amici sullo stesso telefono e online (non nei tornei). */
 const INSULTS = [
   'Tontu che pedra!|Scemo come una pietra!', 'Ballalloi!|Babbeo!', 'Bae a ti corcare!|Vai a dormire!',
   'Bae in malora!|Vai in malora!', 'Raju ti falet!|Ti cada un fulmine!', 'Ite cazzu de tiru!|Che c… di tiro!',
   "Cara 'e culu!|Faccia da culo!", "Fizu 'e bagassa!|Figlio di p…!",
 ];
 const KNOCK_EVERY = 3;                       // "Butta i dadi": una volta ogni 3 turni
-const pubOk = () => !!(G?.drink && !G.online && !G.tour);
+const pubOk = () => !!(G?.drink && !G.tour);
 const humansIn = () => G.players.filter(q => !q.cpu && !q.out);
 const canKnock = q => !!q && !q.out && q.drunk < GLASSES - 1 && (q.knockAt == null || G.round - q.knockAt >= KNOCK_EVERY);
 const quote = (who, ins) => { const [sd, it] = ins.split('|'); return `${who}: «${sd}»|${it}`; };
@@ -3148,15 +3172,82 @@ function doInsult(i) {
   if (!pubOk() || busy || !isMe(p) || G.insultUsed) return;
   const t = battleTarget(p);
   if (!t || t === p) return;
-  G.insultUsed = true;
   $('#insultMenu').hidden = true;
+  const nervous = Math.random() < 0.35;
+  if (G.online) {
+    const msg = { t: 'insult', by: G.players.indexOf(p), to: G.players.indexOf(t), i, nervous };
+    netSend(msg);
+    return applyInsult(msg);
+  }
+  G.insultUsed = true;
   say(quote(p.name, INSULTS[i]));
   sfx('knock'); haptic(20);
-  if (Math.random() < 0.35) {
+  if (nervous) {
     t.nervous = true;
     setTimeout(() => { say(`${t.name} si innervosisce: al prossimo turno avrà un lancio in meno!`); mood('wow', 2000); }, 1800);
   } else if (t.cpu) {
     setTimeout(() => { say(quote(t.name, pick(INSULTS))); mood('smirk', 2000); }, 1800);
+  }
+  render();
+}
+
+// Online: lo stesso insulto, uguale su tutti i telefoni
+function applyInsult(msg) {
+  const p = G.players[msg.by], t = G.players[msg.to], ins = INSULTS[msg.i];
+  if (!p || !t || !ins) return;
+  G.insultUsed = true;
+  say(quote(p.name, ins));
+  sfx('knock'); haptic(20);
+  if (msg.nervous) {
+    t.nervous = true;
+    setTimeout(() => { say(`${t.name} si innervosisce: al prossimo turno avrà un lancio in meno!`); mood('wow', 2000); }, 1800);
+  }
+  render();
+}
+
+/* Buttare giù i dadi online: dopo il tiro dell'avversario il pulsante resta 3 secondi.
+   Decide il telefono di chi ha tirato (se ha già ritirato o segnato, è troppo tardi). */
+const KNOCK_ONLINE_MS = 3000;
+function onlineKnockWindow() {
+  if (!pubOk() || !G.online || G.online.gone) return;
+  const me = G.players[G.online.me], roller = curP();
+  if (!me || me === roller || !canKnock(me) || roller.out) return;
+  const seq = G.rollSeq;
+  G.knockWindow = true; G.knockSeq = seq;
+  render();
+  clearTimeout(G._knockT);
+  G._knockT = setTimeout(() => { if (G.knockSeq === seq) { G.knockWindow = false; render(); } }, KNOCK_ONLINE_MS);
+}
+function sendKnock() {
+  if (!G.knockWindow) return;
+  G.knockWindow = false; clearTimeout(G._knockT); render();
+  const msg = { t: 'knockReq', by: G.online.me, seq: G.knockSeq, cur: G.cur, round: G.round };
+  netSend(msg);
+  if (isMe(curP())) handleKnockReq(msg);
+}
+// sul telefono di chi ha tirato
+function handleKnockReq(msg) {
+  const who = G.players[msg.by];
+  if (!who || !canKnock(who)) return;
+  let out;
+  if (msg.seq !== G.rollSeq || msg.cur !== G.cur || msg.round !== G.round || !G.hasRolled || !G.prevRoll) out = { t: 'knock', by: msg.by, late: true };
+  else {
+    const caught = Math.random() < 1 / 3;
+    out = { t: 'knock', by: msg.by, caught, round: G.round };
+    if (!caught) Object.assign(out, { dice: G.prevRoll.dice, colors: G.prevRoll.colors, had: G.prevRoll.had, rollsLeft: G.rollsLeft + 1 });
+  }
+  netSend(out);
+  applyKnock(out);
+}
+function applyKnock(msg) {
+  const who = G.players[msg.by], victim = curP();
+  if (!who) return;
+  if (msg.late) { if (G.online && msg.by === G.online.me) say('Troppo tardi: ha già ripreso il bossolo!'); return; }
+  who.knockAt = msg.round ?? G.round;
+  G.knockWindow = false;
+  if (knockOutcome(who, victim, !!msg.caught)) {
+    G.dice = msg.dice; G.colors = msg.colors; G.hasRolled = msg.had; G.rollsLeft = msg.rollsLeft;
+    G.rollSeq = (G.rollSeq || 0) + 1; G.sel = null;
   }
   render();
 }
@@ -3176,8 +3267,8 @@ async function knockWindowAfterCpuRoll(cpu) {
   h.knockAt = G.round;
   return knockOutcome(h, cpu);
 }
-function knockOutcome(who, victim) {
-  if (Math.random() < 1 / 3) {          // ti hanno visto: bevi tu e il tiro resta buono
+function knockOutcome(who, victim, caught = Math.random() < 1 / 3) {
+  if (caught) {          // ti hanno visto: bevi tu e il tiro resta buono
     who.drunk = Math.min(GLASSES - 1, who.drunk + 1); (who.drinks ||= []).push('vino');
     drinkFx(G.players.indexOf(who), 1, 'vino');
     say(`${victim.name} ha visto tutto! ${who.name} beve un bicchiere e il tiro resta buono.`);
@@ -3318,10 +3409,36 @@ function brawlRound(q, r) {
     const to = setTimeout(() => finish(false), 4500);
   });
 }
+// Rissa online: i colpi di chi gioca su un altro telefono arrivano con un messaggio
+let BRAWL_ID = null;
+const brawlWaits = {}, brawlGot = {};
+function gotBrawlRes(msg) {
+  const k = `${msg.id}:${msg.idx}`, hits = Math.max(0, Math.min(3, Number(msg.hits) || 0));
+  if (brawlWaits[k]) { brawlWaits[k](hits); delete brawlWaits[k]; } else brawlGot[k] = hits;
+}
+function waitBrawlRes(idx) {
+  const k = `${BRAWL_ID}:${idx}`;
+  if (k in brawlGot) { const h = brawlGot[k]; delete brawlGot[k]; return Promise.resolve(h); }
+  return new Promise(res => { brawlWaits[k] = res; setTimeout(() => { if (brawlWaits[k]) { delete brawlWaits[k]; res(0); } }, 60000); });
+}
 async function brawlTurn(q, kind) {
   const marks = $('#brawlMarks');
   marks.innerHTML = '';
   let hits = 0;
+  if (G?.online && BRAWL_ID && !q.cpu && !isMe(q)) {
+    $('#brawlGame').hidden = true;
+    $('#brawlText').textContent = `${q.name} sta combattendo sul suo telefono…`;
+    hits = await waitBrawlRes(G.players.indexOf(q));
+    for (let r = 0; r < 3; r++) {
+      const hit = r < hits;
+      hit ? tziuHurt() : tziuDodge();
+      marks.insertAdjacentHTML('beforeend', `<i class="${hit ? 'ok' : 'ko'}">${hit ? '✓' : '✗'}</i>`);
+      hit ? sfx('hit', 15) : sfx('zero');
+      await sleep(T(500));
+    }
+    await sleep(T(500));
+    return hits;
+  }
   if (q.cpu) {
     $('#brawlGame').hidden = true;
     $('#brawlText').textContent = `${q.name} prova ${kind === 'leppa' ? 'i suoi colpi' : 'a spingere'}…`;
@@ -3344,6 +3461,7 @@ async function brawlTurn(q, kind) {
     hits += hit; marks.insertAdjacentHTML('beforeend', `<i class="${hit ? 'ok' : 'ko'}">${hit ? '✓' : '✗'}</i>`);
   }
   $('#brawlGame').hidden = true;
+  if (G?.online && BRAWL_ID) netSend({ t: 'brawlRes', id: BRAWL_ID, idx: G.players.indexOf(q), hits });
   await sleep(T(400));
   return hits;
 }
@@ -3416,12 +3534,14 @@ function initPractice() {
   }
 }
 
-async function brawl(a) {
-  const b = battleTarget(a);
+async function brawl(a, net = null) {
+  const b = net ? G.players[net.b] : battleTarget(a);
   if (!pubOk() || !b || b === a || a.brawlUsed) return;
   a.brawlUsed = true;
   busy = true; render();
-  const { ha, hb, K, kind } = await runBrawl(a, b);
+  BRAWL_ID = net?.id || null;
+  const { ha, hb, K, kind } = await runBrawl(a, b, net?.kind);
+  BRAWL_ID = null;
   if (ha !== hb && (ha > hb ? a : b).cpu) { $('#brawlTitle').textContent = `${K.icon} ${ha} – ${hb}`; await tziuClip(kind); }
   let text;
   if (ha === hb) text = `${ha} a ${hb}: pari! Tziu Gonario vi separa e vi rimette a sedere.`;
@@ -3438,6 +3558,14 @@ async function brawl(a) {
   $('#brawlTitle').textContent = `${K.icon} ${ha} – ${hb}`;
   $('#brawlText').textContent = text;
   $('#btnBrawlOk').hidden = false;
+  if (net) {
+    // online: lo stato cambia subito e uguale per tutti; il pulsante chiude solo la finestra
+    busy = false;
+    say(text);
+    $('#btnBrawlOk').onclick = () => { $('#brawlOverlay').hidden = true; };
+    if (!afterPubEvent()) render();
+    return;
+  }
   await new Promise(res => { $('#btnBrawlOk').onclick = res; });
   $('#brawlOverlay').hidden = true;
   busy = false;
@@ -3448,6 +3576,13 @@ async function brawl(a) {
 async function humanBrawl() {
   const p = curP();
   if (!pubOk() || busy || !isMe(p) || p.brawlUsed || !canBrawl(p)) return;
+  if (G.online) {
+    const opp = battleTarget(p);
+    if (!opp || opp === p) return;
+    const msg = { t: 'brawl', id: Math.random().toString(36).slice(2, 10), a: G.cur, b: G.players.indexOf(opp), kind: Math.random() < 0.5 ? 'leppa' : 'istrumpa' };
+    netSend(msg);
+    return brawl(p, msg);
+  }
   await brawl(p);
   afterPubEvent();
 }
@@ -3460,7 +3595,7 @@ function afterPubEvent() {
 function initPub() {
   $('#btnInsult').addEventListener('click', openInsults);
   $('#insultMenu').addEventListener('click', e => { const b = e.target.closest('.insult'); if (b) doInsult(Number(b.dataset.i)); });
-  $('#btnKnock').addEventListener('click', () => { if (knockResolve) knockResolve(true); });
+  $('#btnKnock').addEventListener('click', () => { if (knockResolve) knockResolve(true); else if (G?.online) sendKnock(); });
   $('#btnBrawl').addEventListener('click', humanBrawl);
 }
 
@@ -3656,7 +3791,7 @@ function init() {
   initSeg('segRules', v => {
     $('#rulesDesc').textContent = {
       rainbow: 'Ogni dado ha un colore: rubino, smeraldo o zaffiro. Due caselle in più: Monocolore (40) e Full di colori (20). 15 turni.',
-      drink: 'Dadi colorati e 10 bicchieri a testa. Ogni combinazione fa bere all\'avversario una bevanda sarda: Ichnusa, vino nieddu, mirto, Vermentino, Cannonau e, per lo Yatzy, filu \'e ferru. La parte alta fa smaltire con pane carasau, culurgiones, casu marzu e salsiccia. Una volta puoi offrire un giro a tutti. Contro il computer puoi anche insultare, buttare giù i dadi all\'avversario e, da brillo, attaccare rissa. Chi finisce i bicchieri è cottu!',
+      drink: 'Dadi colorati e 10 bicchieri a testa. Ogni combinazione fa bere all\'avversario una bevanda sarda: Ichnusa, vino nieddu, mirto, Vermentino, Cannonau e, per lo Yatzy, filu \'e ferru. La parte alta fa smaltire con pane carasau, culurgiones, casu marzu e salsiccia. Una volta puoi offrire un giro a tutti. Puoi anche insultare, buttare giù i dadi all\'avversario e, da brillo, attaccare rissa: contro il computer, tra amici e online. Chi finisce i bicchieri è cottu!',
       battle: 'Si parte da 150 punti vita. La parte alta cura te, la parte bassa attacca l\'avversario. Vince chi lo manda a zero. Si gioca in due (da solo diventa contro Tziu Gonario).',
       iper: iperUnlocked()
         ? '10 dadi colorati e caselle nuove: Doppio Tris, Doppio Poker, Doppio Full, Scala completa, Doppia scala, Yatzy, Doppio Yatzy, IperYatzy (10 uguali, 250 punti!), Bicolore, Monocolore e Yatzy reale. Bonus a 126 punti nella parte alta. 18 turni.'
